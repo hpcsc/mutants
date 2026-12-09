@@ -70,7 +70,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Name the function of each TypeScript edit in a new adapter",
       "language": "Go",
       "testable": true,

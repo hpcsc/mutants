@@ -1,0 +1,78 @@
+id: function
+language: typescript
+rule:
+  any:
+    - kind: function_declaration
+    - kind: generator_function_declaration
+    - kind: method_definition
+  has:
+    field: name
+    pattern: $NAME
+---
+id: class
+language: typescript
+rule:
+  any:
+    - kind: class_declaration
+    - kind: abstract_class_declaration
+  has:
+    field: name
+    pattern: $NAME
+---
+id: variable
+language: typescript
+rule:
+  kind: variable_declarator
+  has:
+    field: name
+    kind: identifier
+    pattern: $NAME
+  any:
+    - has:
+        field: value
+        any:
+          - kind: arrow_function
+          - kind: function_expression
+          - kind: generator_function
+          - kind: class
+    - not:
+        inside:
+          any:
+            - kind: function_declaration
+            - kind: generator_function_declaration
+            - kind: function_expression
+            - kind: generator_function
+            - kind: arrow_function
+            - kind: method_definition
+            - kind: class_body
+          stopBy: end
+---
+id: property
+language: typescript
+rule:
+  kind: pair
+  has:
+    field: key
+    pattern: $NAME
+  all:
+    - has:
+        field: value
+        any:
+          - kind: arrow_function
+          - kind: function_expression
+          - kind: generator_function
+---
+id: field
+language: typescript
+rule:
+  kind: public_field_definition
+  has:
+    field: name
+    pattern: $NAME
+  all:
+    - has:
+        field: value
+        any:
+          - kind: arrow_function
+          - kind: function_expression
+          - kind: generator_function

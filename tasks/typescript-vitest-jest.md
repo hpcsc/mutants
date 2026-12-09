@@ -247,18 +247,18 @@ edit for the mutant id, from a `declarations.yml` that it reads with ast-grep. `
 in tasks 6 to 8; no command builds the adapter before task 9.
 
 **Acceptance Criteria:**
-- [ ] The adapter has the name `typescript`, takes `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs` and
+- [x] The adapter has the name `typescript`, takes `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs` and
       `.jsx`, and says that indentation does not matter
-- [ ] `TestFile` takes the files that the skip rule `test-file` of task 3 skips, and no other file
-- [ ] `Function` names the declarations that hold the offset, from the outside in, joined by `.`: a
+- [x] `TestFile` takes the files that the skip rule `test-file` of task 3 skips, and no other file
+- [x] `Function` names the declarations that hold the offset, from the outside in, joined by `.`: a
       `function`, a class and its method, a function or an arrow function that a `const` or `let` holds, and a
       method or a function property of an object literal that a `const` holds
-- [ ] Outside a function, `Function` gives the name of the declaration that holds the offset, and `""` when
+- [x] Outside a function, `Function` gives the name of the declaration that holds the offset, and `""` when
       no declaration holds it
-- [ ] No name holds a `:`, also for a method whose name is a string or a computed key
-- [ ] The same code gets the same name in a `.ts`, a `.tsx` and a `.js` file, and a change in another
+- [x] No name holds a `:`, also for a method whose name is a string or a computed key
+- [x] The same code gets the same name in a `.ts`, a `.tsx` and a `.js` file, and a change in another
       function of the file does not change the name
-- [ ] `Keep` drops an edit whose replacement is the same as its original
+- [x] `Keep` drops an edit whose replacement is the same as its original
 
 **Affected Files/Modules:**
 - `internal/language/typescript/adapter.go` — new, `Settings`, `New` and the adapter
