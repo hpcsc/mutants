@@ -1,0 +1,358 @@
+{
+  "story": "Test TypeScript and JavaScript code with vitest and jest",
+  "tasks_file": "tasks/typescript-vitest-jest.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": true,
+      "title": "Run each typescript rule also as tsx, and parse JavaScript files as tsx",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/operator/astgrep/scanner.go:28-55",
+        "internal/operator/pack.go:371-395",
+        "internal/operator/astgrep/version_test.go"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/operator/astgrep/scanner.go",
+        "internal/operator/astgrep/scanner_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Add the TypeScript rule pack for each required operator",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/operator/operators/python/CONDITIONALS_NEGATION.yml",
+        "internal/operator/operators/python/NAMED_VALUE_SWAP.yml",
+        "internal/operator/operators/python/NAMED_VALUE_REMOVE.yml",
+        "internal/operator/operators/python/RETURN_EMPTY.yml",
+        "internal/operator/operators/go/INVERT_CALL.yml",
+        "internal/operator/pack_test.go:761-860"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/operator/operators/typescript/",
+        "internal/operator/pack_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Skip the TypeScript code that no operator changes",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/operator/skip/python/annotation.yml",
+        "internal/operator/skip/python/logging.yml",
+        "internal/operator/skip/python/generated.yml",
+        "internal/operator/skip/python/test_file.yml",
+        "internal/operator/skip/elixir/typespec.yml"
+      ],
+      "depends_on": [
+        2
+      ],
+      "affected_files": [
+        "internal/operator/skip/typescript/",
+        "internal/operator/pack_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Name the function of each TypeScript edit in a new adapter",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/language/python/adapter.go:26-91",
+        "internal/language/python/source_files.go:52-149",
+        "internal/language/python/declarations.yml",
+        "internal/language/python/adapter_test.go:186-213"
+      ],
+      "depends_on": [
+        1,
+        3
+      ],
+      "affected_files": [
+        "internal/language/typescript/adapter.go",
+        "internal/language/typescript/source_files.go",
+        "internal/language/typescript/declarations.yml",
+        "internal/language/typescript/adapter_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Keep only the TypeScript edits that the declared types show to be type-correct",
+      "language": "Go",
+      "testable": true,
+      "certainty": "low",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/language/python/adapter.go:66-116",
+        "internal/language/elixir/adapter.go:73-110",
+        "internal/language/python/adapter_test.go:109-185"
+      ],
+      "depends_on": [
+        2,
+        4
+      ],
+      "affected_files": [
+        "internal/language/typescript/adapter.go",
+        "internal/language/typescript/source_files.go",
+        "internal/language/typescript/declarations.yml",
+        "internal/language/typescript/adapter_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Run the tests of each vitest project once with the real code",
+      "language": "Go",
+      "testable": true,
+      "certainty": "low",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/language/python/projects.go:25-67",
+        "internal/language/elixir/projects.go:26-53",
+        "internal/language/python/coverage.go:96-228",
+        "internal/language/python/coverage.go:247-258",
+        "internal/language/python/adapter.go:17-18",
+        "internal/language/python/main_test.go:20-64"
+      ],
+      "depends_on": [
+        5
+      ],
+      "affected_files": [
+        "internal/language/typescript/projects.go",
+        "internal/language/typescript/coverage.go",
+        "internal/language/typescript/vitest.go",
+        "internal/language/typescript/mutants.vitest.config.mjs",
+        "internal/language/typescript/adapter.go",
+        "internal/language/typescript/main_test.go",
+        "internal/language/typescript/adapter_test.go"
+      ]
+    },
+    {
+      "n": 7,
+      "done": false,
+      "title": "Run each TypeScript mutant with vitest",
+      "language": "Go",
+      "testable": true,
+      "certainty": "low",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/language/python/runner.go:29-133",
+        "internal/language/python/sitecustomize.py",
+        "internal/language/python/adapter_test.go:286-400",
+        "e2e/tests/python.test.ts:153-178"
+      ],
+      "depends_on": [
+        6
+      ],
+      "affected_files": [
+        "internal/language/typescript/runner.go",
+        "internal/language/typescript/test_results.go",
+        "internal/language/typescript/vitest.go",
+        "internal/language/typescript/mutants.vitest.config.mjs",
+        "internal/language/typescript/adapter.go",
+        "internal/language/typescript/adapter_test.go"
+      ]
+    },
+    {
+      "n": 8,
+      "done": false,
+      "title": "Mark the mutants that no vitest test runs NOT COVERED",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/language/golang/coverage.go:56-66",
+        "internal/language/golang/coverage.go:160-196",
+        "internal/language/python/coverage.go:96-134",
+        "internal/language/python/coverage.go:173-219"
+      ],
+      "depends_on": [
+        7
+      ],
+      "affected_files": [
+        "internal/language/typescript/coverage.go",
+        "internal/language/typescript/covered_file.go",
+        "internal/language/typescript/vitest.go",
+        "internal/language/typescript/mutants.vitest.config.mjs",
+        "internal/language/typescript/main_test.go",
+        "internal/language/typescript/adapter_test.go"
+      ]
+    },
+    {
+      "n": 9,
+      "done": false,
+      "title": "Connect the TypeScript adapter in the commands",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cmd/config.go:28-52",
+        "internal/cmd/config.go:175-191",
+        "internal/cmd/run.go:147-178",
+        "internal/cmd/rerun.go:58-66",
+        "internal/cmd/operators.go:30-45",
+        "internal/cmd/config_init.go:103-111",
+        "internal/cmd/config_test.go:161-212"
+      ],
+      "depends_on": [
+        8
+      ],
+      "affected_files": [
+        "internal/cmd/config.go",
+        "internal/cmd/config_init.go",
+        "internal/cmd/run.go",
+        "internal/cmd/rerun.go",
+        "internal/cmd/operators.go",
+        "internal/cmd/config_test.go",
+        "internal/cmd/operators_test.go",
+        "e2e/tests/run.test.ts",
+        ".mutants.yml"
+      ]
+    },
+    {
+      "n": 10,
+      "done": false,
+      "title": "Test vitest projects end to end",
+      "language": "TypeScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "e2e/tests/python.test.ts",
+        "e2e/testUtils.ts:110-146",
+        "e2e/globalSetup.ts",
+        "e2e/Dockerfile",
+        "e2e/tests/snapshot.test.ts:300-327"
+      ],
+      "depends_on": [
+        9
+      ],
+      "affected_files": [
+        "e2e/testUtils.ts",
+        "e2e/globalSetup.ts",
+        "e2e/Dockerfile",
+        "e2e/package.json",
+        "e2e/package-lock.json",
+        "e2e/tests/typescript.test.ts",
+        "e2e/tests/snapshot.test.ts",
+        "e2e/tests/__snapshots__/typescript-mutants.txt",
+        ".gitignore"
+      ]
+    },
+    {
+      "n": 11,
+      "done": false,
+      "title": "Run the TypeScript mutants of a jest project",
+      "language": "Go",
+      "testable": true,
+      "certainty": "low",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:6",
+        "task:7",
+        "internal/language/python/sitecustomize.py"
+      ],
+      "depends_on": [
+        10
+      ],
+      "affected_files": [
+        "internal/language/typescript/projects.go",
+        "internal/language/typescript/jest.go",
+        "internal/language/typescript/mutants.jest.config.cjs",
+        "internal/language/typescript/mutants_transformer.cjs",
+        "internal/cmd/config.go",
+        "internal/language/typescript/main_test.go",
+        "internal/language/typescript/adapter_test.go"
+      ]
+    },
+    {
+      "n": 12,
+      "done": false,
+      "title": "Mark the mutants that no jest test runs NOT COVERED",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "task:8"
+      ],
+      "depends_on": [
+        11
+      ],
+      "affected_files": [
+        "internal/language/typescript/jest.go",
+        "internal/language/typescript/mutants.jest.config.cjs",
+        "internal/language/typescript/adapter_test.go"
+      ]
+    },
+    {
+      "n": 13,
+      "done": false,
+      "title": "Test jest projects end to end",
+      "language": "TypeScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:10"
+      ],
+      "depends_on": [
+        12
+      ],
+      "affected_files": [
+        "e2e/testUtils.ts",
+        "e2e/globalSetup.ts",
+        "e2e/Dockerfile",
+        "e2e/tests/typescript.test.ts"
+      ]
+    },
+    {
+      "n": 14,
+      "done": false,
+      "title": "Document TypeScript and JavaScript",
+      "language": "Markdown",
+      "testable": false,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "docs/design.md:596-661",
+        "docs/usage.md:538-598",
+        "docs/operators.md:74-126"
+      ],
+      "depends_on": [
+        13
+      ],
+      "affected_files": [
+        "README.md",
+        "docs/install.md",
+        "docs/usage.md",
+        "docs/operators.md",
+        "docs/design.md",
+        "docs/language-adapters.md",
+        "docs/e2e-tests.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/typescript-vitest-jest.design.yaml"
+}

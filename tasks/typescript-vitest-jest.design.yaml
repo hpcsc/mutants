@@ -1,0 +1,173 @@
+# Time: the adapter adds no wait and no timer of its own. It measures the baseline with the real clock, as the
+# Python adapter does, and process.Command waits on the child process of vitest or jest with the limit. A child
+# process is real I/O, so neither testing/synctest nor a fake clock moves it: no unit test tests TIMED OUT, and
+# the end-to-end tests test it, as e2e/tests/python.test.ts does.
+design: planned
+types:
+  - name: scanner
+    package: internal/operator/astgrep
+    change: changed
+    does: runs the rules on the changed files in one ast-grep call, each rule for each ast-grep language of its family
+    owns:
+      - a rule whose language is typescript also runs as tsx
+      - a .js, .mjs, .cjs or .jsx file parses with the tsx grammar, and a .ts, .mts or .cts file with the typescript grammar
+      - a scan reads no sgconfig.yml of the repository
+    fields: [root]
+    methods: [Match]
+
+  - name: Settings
+    package: internal/language/typescript
+    change: new
+    does: holds the settings of the TypeScript adapter that the commands make from .mutants.yml and the flags
+    owns:
+      - an empty Framework means that each project names its own framework
+    fields: [Workers, Framework]
+
+  - name: adapter
+    package: internal/language/typescript
+    change: new
+    does: gives the run the files, the filters, the function names, the coverage and the runner of TypeScript and JavaScript code
+    owns:
+      - a TypeScript edit stays only when the declared types show it type-correct
+      - a JavaScript file has no declared types, so RETURN_EMPTY keeps only undefined there
+    fields: [sources, coverage, runner]
+    methods: [Name, Extensions, IndentationMatters, TestFile, Keep, Function, Uncovered, Runner]
+
+  - name: sourceFiles
+    package: internal/language/typescript
+    change: new
+    does: reads the declarations of each file with ast-grep, with the name, the declared return type and the async of each function
+    owns:
+      - a function name holds no colon
+      - a function that a const holds, or that an object literal holds, has the name of that const or property
+    fields: [root, matcher, files]
+    methods: [function, returnType]
+
+  - name: projects
+    package: internal/language/typescript
+    change: new
+    does: finds the project of each file, the framework of the project and the binary of that framework
+    owns:
+      - the project of a file is the nearest folder above it, inside the repository, with a package.json
+      - the binary of a framework is in node_modules/.bin of the project or of the nearest folder above it, up to the root
+      - Settings.Framework wins over the framework that a project names
+    fields: [root, framework, found]
+    methods: [of]
+
+  - name: project
+    package: internal/language/typescript
+    change: new
+    does: one folder with a package.json, the framework that runs its tests, and the binary of that framework
+    fields: [folder, path, framework, binary]
+
+  - name: framework
+    package: internal/language/typescript
+    change: new
+    does: builds the commands that run the tests of a project with one test framework, for the coverage run and for one mutant
+    methods: [coverageCommand, mutantCommand]
+
+  - name: vitest
+    package: internal/language/typescript
+    change: new
+    does: runs the tests of a project with vitest, through a wrapper config in a temp folder that loads the config of the project
+    owns:
+      - the mutated source takes the place of the original file only in the modules of the test run
+      - a project with more than one vitest project gets no verdict
+    methods: [coverageCommand, mutantCommand]
+
+  - name: jest
+    package: internal/language/typescript
+    change: new
+    does: runs the tests of a project with jest, through a wrapper config that reads the jest config of the project and wraps each of its transforms
+    owns:
+      - a jest config with projects gets no verdict
+    methods: [coverageCommand, mutantCommand]
+
+  - name: coverage
+    package: internal/language/typescript
+    change: new
+    does: runs the tests of each project once with coverage, before the mutants, and finds the mutants that no test runs
+    owns:
+      - the coverage run is the baseline of the time limit
+      - tests that fail with the real code stop the run
+      - a mutant is NOT COVERED only when the coverage shows that no test runs it
+    fields: [settings, projects, runs]
+    methods: [uncovered, run]
+
+  - name: coveredFile
+    package: internal/language/typescript
+    change: new
+    does: holds the statements and the functions of one file from the istanbul coverage, with their places and counts
+    owns:
+      - where statements nest, the innermost statement that holds the start of a mutant decides
+    fields: [statements, functions]
+    methods: [runs]
+
+  - name: runner
+    package: internal/language/typescript
+    change: new
+    does: tests one mutant with the framework of its project, and gives its verdict
+    fields: [root, projects, coverage]
+    methods: [Run]
+
+  - name: testResults
+    package: internal/language/typescript
+    change: new
+    does: reads the JSON that vitest and jest write about one test run, with the first failed test and a test file that did not load
+    methods: [failure]
+
+  - name: config
+    package: internal/cmd
+    change: changed
+    does: holds the settings of .mutants.yml
+    fields: [TypeScript]
+
+  - name: typescriptConfig
+    package: internal/cmd
+    change: new
+    does: holds the typescript section of .mutants.yml, which the YAML decoder fills
+    fields: [Framework]
+
+  - name: languageSettings
+    package: internal/cmd
+    change: new
+    does: holds the settings of each language adapter, for the commands that build the adapters
+    fields: [golang, python, elixir, typescript]
+
+functions:
+  - typescript.New(root string, settings Settings) language.Adapter
+
+words:
+  - concept: vitest or jest, the tool that runs the tests of a JavaScript or TypeScript project
+    word: framework
+    not: [runner, test runner, tool]
+  - concept: the ast-grep languages that one language of mutants spans, typescript and tsx
+    word: family
+    not: [dialect, variant, flavour]
+  - concept: the folder of the nearest package.json above a file, whose tests run for its mutants
+    word: project
+    not: [package, workspace, module]
+  - concept: the vitest or jest config that mutants writes in a temp folder, which loads the config of the project
+    word: wrapper config
+    not: [override config, shim, proxy config]
+  - concept: the JSON that vitest and jest write about the tests of one run
+    word: test results
+    not: [report, summary]
+  - concept: the jest transform of mutants that gives the mutated source and then calls the transform of the project
+    word: transformer
+    not: [preprocessor, loader]
+  - concept: a file with the extension .js, .mjs, .cjs or .jsx
+    word: JavaScript file
+    not: [JS file, untyped file]
+  - concept: a file with the extension .ts, .mts, .cts or .tsx
+    word: TypeScript file
+    not: [TS file, typed file]
+
+dependencies:
+  - cmd -> typescript
+  - typescript -> astgrep
+  - typescript -> operator
+  - typescript -> language
+  - typescript -> mutant
+  - typescript -> process
+  - typescript -> diff

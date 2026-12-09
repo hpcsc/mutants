@@ -9,13 +9,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/hpcsc/mutants/internal/operator"
 )
 
-// filesPerScan keeps the arguments of one scan below the limit of the operating system.
-const filesPerScan = 1000
+const (
+	// filesPerScan keeps the arguments of one scan below the limit of the operating system.
+	filesPerScan = 1000
+	config       = "ruleDirs: []\nlanguageGlobs:\n  tsx: [\"*.js\", \"*.mjs\", \"*.cjs\", \"*.jsx\"]\n"
+)
+
+var languageLine = regexp.MustCompile(`(?m)^language:[ \t]*["']?([A-Za-z]+)["']?[ \t]*(#.*)?$`)
+
+var family = map[string]string{"typescript": "tsx"}
 
 type scanner struct {
 	root string
@@ -34,18 +42,18 @@ func (s *scanner) Match(ctx context.Context, rules []operator.Rule, files []stri
 		return nil, err
 	}
 	defer os.RemoveAll(folder)
-	documents := make([]string, 0, len(rules))
-	for _, rule := range rules {
-		documents = append(documents, strings.TrimSpace(rule.Text))
-	}
 	ruleFile := filepath.Join(folder, "rules.yml")
-	if err := os.WriteFile(ruleFile, []byte(strings.Join(documents, "\n---\n")+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(ruleFile, []byte(strings.Join(s.documents(rules), "\n---\n")+"\n"), 0o600); err != nil {
+		return nil, err
+	}
+	configFile := filepath.Join(folder, "sgconfig.yml")
+	if err := os.WriteFile(configFile, []byte(config), 0o600); err != nil {
 		return nil, err
 	}
 
 	var matches []operator.Match
 	for start := 0; start < len(files); start += filesPerScan {
-		found, err := s.scan(ctx, ruleFile, files[start:min(start+filesPerScan, len(files))])
+		found, err := s.scan(ctx, configFile, ruleFile, files[start:min(start+filesPerScan, len(files))])
 		if err != nil {
 			return nil, err
 		}
@@ -54,9 +62,23 @@ func (s *scanner) Match(ctx context.Context, rules []operator.Rule, files []stri
 	return matches, nil
 }
 
-func (s *scanner) scan(ctx context.Context, ruleFile string, files []string) ([]operator.Match, error) {
+func (s *scanner) documents(rules []operator.Rule) []string {
+	documents := make([]string, 0, len(rules))
+	for _, rule := range rules {
+		text := strings.TrimSpace(rule.Text)
+		documents = append(documents, text)
+		if language := languageLine.FindStringSubmatch(text); language != nil {
+			if grammar, found := family[strings.ToLower(language[1])]; found {
+				documents = append(documents, languageLine.ReplaceAllString(text, "language: "+grammar))
+			}
+		}
+	}
+	return documents
+}
+
+func (s *scanner) scan(ctx context.Context, configFile, ruleFile string, files []string) ([]operator.Match, error) {
 	// --hint runs every rule at the level hint, so a rule with severity error does not give exit code 1
-	command := exec.CommandContext(ctx, "ast-grep", append([]string{"scan", "--rule", ruleFile, "--json=stream", "--hint", "--"}, files...)...)
+	command := exec.CommandContext(ctx, "ast-grep", append([]string{"scan", "--config", configFile, "--rule", ruleFile, "--json=stream", "--hint", "--"}, files...)...)
 	command.Dir = s.root
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
