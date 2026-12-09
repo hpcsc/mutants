@@ -93,6 +93,11 @@ const vitestManifest = "{\"private\": true, \"type\": \"module\", \"devDependenc
 // install of the tests.
 func vitestProject(t *testing.T, root, folder string, extra map[string]string) {
 	t.Helper()
+	vitestProjectWith(t, root, folder, vitestModules, extra)
+}
+
+func vitestProjectWith(t *testing.T, root, folder, modules string, extra map[string]string) {
+	t.Helper()
 	files := map[string]string{
 		"package.json":          vitestManifest,
 		"src/discount.ts":       discountSource,
@@ -108,7 +113,7 @@ func vitestProject(t *testing.T, root, folder string, extra map[string]string) {
 			require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 		}
 	}
-	require.NoError(t, os.Symlink(vitestModules, filepath.Join(root, folder, "node_modules")))
+	require.NoError(t, os.Symlink(modules, filepath.Join(root, folder, "node_modules")))
 }
 
 func counter(t *testing.T) string {
@@ -197,6 +202,44 @@ func fakeVitest(t *testing.T, root, folder, after string) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, folder, "node_modules/.bin"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, folder, "node_modules/.bin/vitest"), []byte(script), 0o755))
 }
+
+// geometrySource puts statements on one line, a statement on two lines, and code that no statement holds, for the
+// test of geometryTest.
+const geometrySource = `export function pick(a: boolean): number { if (a) { return 1 } return 2 }
+
+export function long(a: boolean): number {
+  const total =
+    a ? 3 : 4
+  return total
+}
+
+export function later(xs: number[]): number {
+  return xs.map((x) => x + 5).length * 9
+}
+
+export function fallback(n: number = 6): number {
+  return n
+}
+
+export function never(): number {
+  return 7 +
+    8
+}
+`
+
+const hooksSource = "export function size(): number {\n  return 4\n}\n\nexport function reset(): void {}\n"
+
+const geometryTest = `import { expect, test } from 'vitest'
+import { later, long, pick } from '../src/geometry'
+import { reset } from '../src/hooks'
+
+test('geometry', () => {
+  reset()
+  expect(pick(true)).toBe(1)
+  expect(long(true)).toBe(3)
+  expect(later([])).toBe(0)
+})
+`
 
 func TestAdapter(t *testing.T) {
 	t.Run("files", func(t *testing.T) {
@@ -553,6 +596,7 @@ let compute = function () {
 			require.NoError(t, os.Remove(filepath.Join(root, "shop/node_modules")))
 			require.NoError(t, os.MkdirAll(filepath.Join(root, "shop/node_modules/.bin"), 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(root, "shop/node_modules/.bin/vitest"), []byte("not a program\n"), 0o644))
+			require.NoError(t, os.Symlink(vitestModules, filepath.Join(root, "node_modules")))
 
 			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
 
@@ -653,6 +697,128 @@ let compute = function () {
 
 			var failed *language.TestsFailWithRealCode
 			require.True(t, errors.As(err, &failed), "%v", err)
+			require.Equal(t, before, filesOf(t, root))
+		})
+
+		t.Run("a mutant in a statement that no test runs is NOT COVERED, and a mutant in a statement that a test runs is not, also in a file with glob characters in its name", func(t *testing.T) {
+			routeTest := "import { expect, test } from 'vitest'\nimport { next } from '../src/routes/[id]'\n\ntest('next', () => {\n  expect(next(1)).toBe(2)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"src/routes/[id].ts": "export const next = (n: number) => n + 1\n", "test/route.test.ts": routeTest})
+			counter(t)
+			skipped := mutantOf(t, root, "shop/src/discount.ts", "return 0", "return 1")
+			mutants := []mutant.Mutant{
+				skipped, mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"), mutantOf(t, root, "shop/src/discount.ts", "total >= 100", "total > 100"),
+				mutantOf(t, root, "shop/src/routes/[id].ts", "n + 1", "n - 1"),
+			}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{skipped.ID: ""}, uncovered)
+		})
+
+		t.Run("a mutant in a function that never ran is NOT COVERED, and a mutant in a function that ran is not", func(t *testing.T) {
+			totalSource := "export function total(xs: number[]): number {\n  const twice = (n: number) => n * 2\n  const thrice = (n: number) => n * 3\n  return xs.map(thrice).length\n}\n"
+			totalTest := "import { expect, test } from 'vitest'\nimport { total } from '../src/total'\n\ntest('total', () => {\n  expect(total([1])).toBe(1)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"src/total.ts": totalSource, "test/total.test.ts": totalTest})
+			counter(t)
+			never := mutantOf(t, root, "shop/src/total.ts", "n * 2", "n / 2")
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{never, mutantOf(t, root, "shop/src/total.ts", "n * 3", "n / 3")}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{never.ID: ""}, uncovered)
+		})
+
+		t.Run("each mutant of a changed file whose code no test runs is NOT COVERED, with the file", func(t *testing.T) {
+			totalTest := "import { expect, test } from 'vitest'\nimport { total } from '../src/total'\n\ntest('total', () => {\n  expect(total([1])).toBe(1)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{
+				"src/unused.ts":      "export const limit = 5\n\nexport function cap(n: number): number {\n  return Math.min(n, limit)\n}\n",
+				"src/total.ts":       "export function total(xs: number[]): number {\n  return xs.length * 1\n}\n",
+				"test/total.test.ts": totalTest,
+			})
+			counter(t)
+			mutants := []mutant.Mutant{
+				mutantOf(t, root, "shop/src/unused.ts", "5", "6"), mutantOf(t, root, "shop/src/unused.ts", "Math.min", "Math.max"),
+				mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"), mutantOf(t, root, "shop/src/total.ts", "* 1", "/ 1"),
+			}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{
+				mutants[0].ID: "no test runs the code of shop/src/unused.ts",
+				mutants[1].ID: "no test runs the code of shop/src/unused.ts",
+			}, uncovered)
+		})
+
+		t.Run("decides by the innermost statement that holds the start of a mutant, and runs a mutant that no statement holds, with each provider", func(t *testing.T) {
+			for _, provider := range []struct{ name, modules string }{{"v8", vitestModules}, {"istanbul", vitestIstanbulModules}} {
+				t.Run(provider.name, func(t *testing.T) {
+					root := newProject(t, nil)
+					vitestProjectWith(t, root, "shop", provider.modules, map[string]string{
+						"src/geometry.ts": geometrySource, "src/hooks.ts": hooksSource, "test/geometry.test.ts": geometryTest,
+					})
+					counter(t)
+					second := mutantOf(t, root, "shop/src/geometry.ts", "2 }", "3 }")
+					callback := mutantOf(t, root, "shop/src/geometry.ts", "x + 5", "x - 5")
+					callbackEnd := mutantOf(t, root, "shop/src/geometry.ts", "5)", "6)")
+					parameter := mutantOf(t, root, "shop/src/geometry.ts", "6)", "7)")
+					neverStart := mutantOf(t, root, "shop/src/geometry.ts", "7 +", "8 +")
+					neverEnd := mutantOf(t, root, "shop/src/geometry.ts", "8\n", "9\n")
+					size := mutantOf(t, root, "shop/src/hooks.ts", "4", "5")
+					mutants := []mutant.Mutant{
+						mutantOf(t, root, "shop/src/geometry.ts", "return 1", "return 0"), second,
+						mutantOf(t, root, "shop/src/geometry.ts", "3 : 4", "4 : 4"), callback, callbackEnd,
+						mutantOf(t, root, "shop/src/geometry.ts", "9\n", "10\n"), parameter, neverStart, neverEnd, size,
+					}
+
+					uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+					require.NoError(t, err)
+					require.Equal(t, map[mutant.ID]string{
+						second.ID: "", callback.ID: "", callbackEnd.ID: "", neverStart.ID: "", neverEnd.ID: "", size.ID: "",
+					}, uncovered)
+				})
+			}
+		})
+
+		t.Run("takes the coverage from @vitest/coverage-istanbul when the project installed it", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProjectWith(t, root, "shop", vitestIstanbulModules, nil)
+			counter(t)
+			skipped := mutantOf(t, root, "shop/src/discount.ts", "return 0", "return 1")
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{skipped, mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11")}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{skipped.ID: ""}, uncovered)
+		})
+
+		t.Run("a vitest project with no coverage provider returns an error that names both providers and tells to add one", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProjectWith(t, root, "shop", vitestOnlyModules, nil)
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			require.ErrorContains(t, err, "the vitest project in shop has no @vitest/coverage-v8 or @vitest/coverage-istanbul: add one to its devDependencies")
+		})
+
+		t.Run("the coverage keeps the coverage folder of the project and ignores its thresholds, also when its config names that folder", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{
+				"vitest.config.ts":             "export default { test: { coverage: { enabled: true, reportsDirectory: './coverage', thresholds: { lines: 100 } } } }\n",
+				"coverage/coverage-final.json": "{}\n",
+			})
+			counter(t)
+			before := filesOf(t, root)
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11")}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Empty(t, uncovered)
 			require.Equal(t, before, filesOf(t, root))
 		})
 
@@ -766,6 +932,15 @@ test('gives 10 from 100', () => {
 
 			require.NoError(t, err)
 			require.Equal(t, mutant.Verdict{Status: mutant.InfraError, Detail: "scripts/build.js is in no project with a test framework that mutants runs"}, verdict)
+		})
+
+		t.Run("a mutant that Uncovered did not see returns an error", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+
+			_, err := newAdapter(root).Runner().Run(context.Background(), mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"))
+
+			require.EqualError(t, err, "Uncovered did not see the mutants of shop/src/discount.ts before Run")
 		})
 
 		t.Run("a context that ended stops the run with its error", func(t *testing.T) {

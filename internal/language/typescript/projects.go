@@ -3,6 +3,7 @@ package typescript
 import (
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -13,6 +14,26 @@ type project struct {
 	path      string
 	framework framework
 	binary    string
+}
+
+// fromFolder takes a file of the project as a path from the root of the repository, and gives its path from the
+// folder of the project.
+func (p project) fromFolder(file string) string {
+	return strings.TrimPrefix(file, p.path+"/")
+}
+
+// pathOf takes the real absolute path of a file of the project, as the frameworks give it, and gives its path from the
+// root of the repository, also when a symbolic link opens the repository.
+func (p project) pathOf(real string) string {
+	folder, err := filepath.EvalSymlinks(p.folder)
+	if err != nil {
+		folder = p.folder
+	}
+	relative, err := filepath.Rel(folder, real)
+	if err != nil {
+		return filepath.ToSlash(real)
+	}
+	return path.Join(p.path, filepath.ToSlash(relative))
 }
 
 type projects struct {

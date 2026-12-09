@@ -457,17 +457,17 @@ gives each statement and each function with its line, its column and its count, 
 runs is NOT COVERED.
 
 **Acceptance Criteria:**
-- [ ] A mutant whose start lies in a statement that no test ran is NOT COVERED with an empty detail; a mutant
+- [x] A mutant whose start lies in a statement that no test ran is NOT COVERED with an empty detail; a mutant
       in a statement that a test ran is not. Where statements nest, the innermost statement that holds the
       start decides
-- [ ] A mutant that no statement holds is NOT COVERED only when the function that holds it never ran
-- [ ] Each mutant of a changed file that no test loads is NOT COVERED, with the file in the detail
-- [ ] The coverage comes from `@vitest/coverage-v8` or `@vitest/coverage-istanbul`, whichever the project
+- [x] A mutant that no statement holds is NOT COVERED only when the function that holds it never ran
+- [x] Each mutant of a changed file that no test loads is NOT COVERED, with the file in the detail
+- [x] The coverage comes from `@vitest/coverage-v8` or `@vitest/coverage-istanbul`, whichever the project
       installed. A project with neither makes `Uncovered` return an error that names both and tells to add one
       to the `devDependencies` of the project
-- [ ] The coverage run is the one run of the project before the mutants: it stays the baseline of the limit,
+- [x] The coverage run is the one run of the project before the mutants: it stays the baseline of the limit,
       and a failure still gives `TestsFailWithRealCode`
-- [ ] The coverage covers only the changed files of the project, and writes nothing into the work tree: a
+- [x] The coverage covers only the changed files of the project, and writes nothing into the work tree: a
       `coverage` folder that the project already has stays the same, also when the config of the project names
       it as the folder of its reports
 

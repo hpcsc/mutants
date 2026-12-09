@@ -174,7 +174,7 @@
     },
     {
       "n": 8,
-      "done": false,
+      "done": true,
       "title": "Mark the mutants that no vitest test runs NOT COVERED",
       "language": "Go",
       "testable": true,

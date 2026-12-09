@@ -1,18 +1,17 @@
-// mutants writes the import of the project config and the paths of the run above this text.
+// mutants writes the import of the project config, the paths of the run, its mutated file and its coverage above
+// this text.
 import { readFileSync, realpathSync } from 'node:fs'
 
-const mutant = paths.original && {
-  original: realpathSync(paths.original),
-  source: readFileSync(paths.mutated, 'utf8'),
-}
+const originalPath = mutatedFile && realpathSync(mutatedFile.originalPath)
+const mutatedSource = mutatedFile && readFileSync(mutatedFile.mutatedPath, 'utf8')
 
 // vite gives each module the real path of its file, with a query after a ? for some modules.
 const mutantPlugin = {
   name: 'mutants',
   enforce: 'pre',
   load(id) {
-    if (mutant && id.split('?')[0] === mutant.original) {
-      return mutant.source
+    if (mutatedFile && id.split('?')[0] === originalPath) {
+      return mutatedSource
     }
   },
 }
@@ -33,11 +32,22 @@ export default async (env) => {
       update: false,
       passWithNoTests: true,
       maxWorkers: 1,
-      bail: mutant ? 1 : 0,
+      bail: mutatedFile ? 1 : 0,
       fsModuleCache: false,
       reporters: ['default', 'json'],
       outputFile: { json: paths.testResultsFile },
-      coverage: { ...test.coverage, enabled: false },
+      coverage: coverage
+        ? {
+            ...test.coverage,
+            enabled: true,
+            provider: coverage.provider,
+            reporter: ['json'],
+            reportsDirectory: paths.coverageFolder,
+            include: coverage.include,
+            exclude: [],
+            thresholds: {},
+          }
+        : { ...test.coverage, enabled: false },
     },
   }
 }

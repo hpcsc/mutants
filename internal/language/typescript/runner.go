@@ -26,9 +26,9 @@ func (r *runner) Run(ctx context.Context, m mutant.Mutant) (mutant.Verdict, erro
 	if project.framework == nil {
 		return mutant.Verdict{Status: mutant.InfraError, Detail: fmt.Sprintf("%s is in no project with a test framework that mutants runs", m.File)}, nil
 	}
-	run, err := r.coverage.run(ctx, project)
-	if err != nil {
-		return mutant.Verdict{}, err
+	run, found := r.coverage.measured(project)
+	if !found {
+		return mutant.Verdict{}, fmt.Errorf("Uncovered did not see the mutants of %s before Run", m.File)
 	}
 	original := filepath.Join(r.root, m.File)
 	source, err := os.ReadFile(original)
@@ -53,7 +53,7 @@ func (r *runner) Run(ctx context.Context, m mutant.Mutant) (mutant.Verdict, erro
 		return mutant.Verdict{}, err
 	}
 
-	test, err := project.framework.mutantCommand(project, temp, original, mutated)
+	test, err := project.framework.mutantCommand(project, temp, mutatedFile{OriginalPath: original, MutatedPath: mutated})
 	if err != nil {
 		return mutant.Verdict{}, err
 	}
@@ -94,21 +94,8 @@ func (r *runner) verdict(p project, tested process.Exit, limit time.Duration, te
 	if file == "" {
 		return mutant.Verdict{Status: mutant.Killed, Detail: strings.TrimSpace(fmt.Sprintf("%s exited with code %d: %s", p.framework.name(), tested.Code, errorLine.FindString(tested.Tail)))}
 	}
-	testFile := r.fromRoot(file)
+	testFile := p.pathOf(file)
 	return mutant.Verdict{Status: mutant.Killed, Detail: testFile + " > " + test, TestFile: testFile}
-}
-
-// fromRoot takes the real path of a test file, as the frameworks give it, also when a symbolic link opens the root.
-func (r *runner) fromRoot(file string) string {
-	root, err := filepath.EvalSymlinks(r.root)
-	if err != nil {
-		root = r.root
-	}
-	relative, err := filepath.Rel(root, file)
-	if err != nil {
-		return filepath.ToSlash(file)
-	}
-	return filepath.ToSlash(relative)
 }
 
 var _ mutant.Runner = (*runner)(nil)

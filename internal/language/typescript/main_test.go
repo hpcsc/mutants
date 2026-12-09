@@ -13,11 +13,17 @@ import (
 
 const vitestVersion = "5.1.2"
 
-var vitestModules string
+var vitestModules, vitestIstanbulModules, vitestOnlyModules string
 
 func TestMain(m *testing.M) {
 	var err error
 	vitestModules, err = nodeModules("vitest@"+vitestVersion, "@vitest/coverage-v8@"+vitestVersion)
+	if err == nil {
+		vitestIstanbulModules, err = nodeModules("vitest@"+vitestVersion, "@vitest/coverage-istanbul@"+vitestVersion)
+	}
+	if err == nil {
+		vitestOnlyModules, err = nodeModules("vitest@" + vitestVersion)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

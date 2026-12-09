@@ -26,6 +26,15 @@ func (f tempFolder) cacheFolder() string {
 	return filepath.Join(string(f), "cache")
 }
 
+func (f tempFolder) coverageFolder() string {
+	return filepath.Join(string(f), "coverage")
+}
+
+type mutatedFile struct {
+	OriginalPath string `json:"originalPath"`
+	MutatedPath  string `json:"mutatedPath"`
+}
+
 func (f tempFolder) mutated(original string) string {
 	return filepath.Join(string(f), "mutant", filepath.Base(original))
 }
@@ -33,8 +42,10 @@ func (f tempFolder) mutated(original string) string {
 type framework interface {
 	name() string
 	configured(folder string) bool
-	coverageCommand(p project, temp tempFolder) (process.Command, error)
-	mutantCommand(p project, temp tempFolder, original, mutated string) (process.Command, error)
+	// coverageCommand takes the changed files of the project as paths from its folder, and writes the istanbul coverage
+	// of them into the coverage folder of temp.
+	coverageCommand(p project, temp tempFolder, changed []string) (process.Command, error)
+	mutantCommand(p project, temp tempFolder, file mutatedFile) (process.Command, error)
 	notViable(results testResults) (string, bool)
 }
 
