@@ -1,0 +1,9 @@
+id: test-file
+language: typescript
+files:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/__tests__/**'
+  - '**/__mocks__/**'
+rule:
+  kind: program

@@ -1,0 +1,8 @@
+id: declaration-file
+language: typescript
+files:
+  - '**/*.d.ts'
+  - '**/*.d.mts'
+  - '**/*.d.cts'
+rule:
+  kind: program

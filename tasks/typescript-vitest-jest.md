@@ -204,16 +204,16 @@ to test, or whose change a test cannot see: the type positions, the console and 
 files, the test files and the declaration files.
 
 **Acceptance Criteria:**
-- [ ] No operator makes an edit inside a type position: any node that the `typescript` and `tsx` grammars
+- [x] No operator makes an edit inside a type position: any node that the `typescript` and `tsx` grammars
       parse as a type, which holds type aliases, interfaces, type annotations and type arguments
-- [ ] No operator makes an edit inside an `as const` expression or a `declare` declaration
-- [ ] No operator makes an edit inside a call of `console` or of a logger, as the Python skip rule `logging`
+- [x] No operator makes an edit inside an `as const` expression or a `declare` declaration
+- [x] No operator makes an edit inside a call of `console` or of a logger, as the Python skip rule `logging`
       does for Python
-- [ ] A file whose leading comments hold `@generated` or `DO NOT EDIT` gets no edit
-- [ ] The skip rule `test-file` drops each edit in `*.test.*`, `*.spec.*`, and in each file under a
+- [x] A file whose leading comments hold `@generated` or `DO NOT EDIT` gets no edit
+- [x] The skip rule `test-file` drops each edit in `*.test.*`, `*.spec.*`, and in each file under a
       `__tests__` or `__mocks__` folder
-- [ ] A `.d.ts` file gets no edit
-- [ ] The skip rules work the same in `.ts`, `.tsx` and `.js` files, where the code exists in that syntax
+- [x] A `.d.ts` file gets no edit
+- [x] The skip rules work the same in `.ts`, `.tsx` and `.js` files, where the code exists in that syntax
 
 **Affected Files/Modules:**
 - `internal/operator/skip/typescript/` — new, the skip rules

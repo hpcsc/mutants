@@ -47,7 +47,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Skip the TypeScript code that no operator changes",
       "language": "Go",
       "testable": true,

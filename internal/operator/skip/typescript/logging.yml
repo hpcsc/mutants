@@ -1,0 +1,7 @@
+id: logging
+language: typescript
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: (^console\.(log|info|warn|error|debug|trace)$)|((^|\.)_?(logger|log|LOGGER|LOG)\??\.(trace|debug|info|warn|warning|error|fatal|log)$)

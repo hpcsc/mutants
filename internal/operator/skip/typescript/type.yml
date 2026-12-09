@@ -1,0 +1,26 @@
+id: type
+language: typescript
+rule:
+  any:
+    - kind: type_annotation
+    - kind: type_arguments
+    - kind: type_parameters
+    - kind: type_alias_declaration
+    - kind: interface_declaration
+    - kind: ambient_declaration
+    - kind: function_signature
+    - kind: literal_type
+    - kind: union_type
+    - kind: intersection_type
+    - kind: object_type
+    - kind: tuple_type
+    - kind: array_type
+    - kind: generic_type
+    - kind: function_type
+    - kind: conditional_type
+    - kind: template_literal_type
+    - kind: parenthesized_type
+    - kind: lookup_type
+    - kind: index_type_query
+    - kind: type_query
+    - kind: type_predicate

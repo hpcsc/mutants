@@ -1,0 +1,14 @@
+id: generated
+language: typescript
+rule:
+  kind: program
+  has:
+    kind: comment
+    regex: (@generated|DO NOT EDIT)
+    not:
+      follows:
+        not:
+          any:
+            - kind: comment
+            - kind: hash_bang_line
+        stopBy: end

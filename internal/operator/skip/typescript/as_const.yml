@@ -1,0 +1,5 @@
+id: as-const
+language: typescript
+rule:
+  kind: as_expression
+  regex: as\s+const$
