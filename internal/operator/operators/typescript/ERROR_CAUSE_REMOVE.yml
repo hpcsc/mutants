@@ -1,0 +1,7 @@
+id: ERROR_CAUSE_REMOVE
+language: typescript
+rule:
+  any:
+    - pattern: 'new $ERROR($MESSAGE, { cause: $CAUSE })'
+    - pattern: 'new $ERROR($MESSAGE, { cause })'
+fix: new $ERROR($MESSAGE)

@@ -152,24 +152,24 @@ files alike. `RETURN_EMPTY`, `RETURN_TRUE` and the other operators whose value d
 candidate, for `Keep` (task 5) to choose, as the Python pack does.
 
 **Acceptance Criteria:**
-- [ ] `operator.Load("typescript", root, "")` gives a pack with no error, so the catalog check passes: each
+- [x] `operator.Load("typescript", root, "")` gives a pack with no error, so the catalog check passes: each
       required operator of `internal/operator/catalog.go` has a TypeScript rule, and no operator outside the
       catalog has one
-- [ ] No rule for `GUARD_REMOVE` or `RETURN_ERROR`
-- [ ] For each operator of the pack, a JavaScript source (no type annotations) gives the same edits in a `.js`,
+- [x] No rule for `GUARD_REMOVE` or `RETURN_ERROR`
+- [x] For each operator of the pack, a JavaScript source (no type annotations) gives the same edits in a `.js`,
       a `.mjs`, a `.cjs`, a `.jsx` and a `.tsx` file as in a `.ts` file
-- [ ] CONDITIONALS_NEGATION changes `===` and `!==` into each other, and `==` and `!=` into each other
-- [ ] ERROR_REMOVE changes a `throw`, and ERROR_CAUSE_REMOVE removes the `{ cause: err }` option of an error
-- [ ] INVERT_CALL changes `startsWith`/`endsWith`, `Math.min`/`Math.max`, `some`/`every`,
+- [x] CONDITIONALS_NEGATION changes `===` and `!==` into each other, and `==` and `!=` into each other
+- [x] ERROR_REMOVE changes a `throw`, and ERROR_CAUSE_REMOVE removes the `{ cause: err }` option of an error
+- [x] INVERT_CALL changes `startsWith`/`endsWith`, `Math.min`/`Math.max`, `some`/`every`,
       `indexOf`/`lastIndexOf`, `toUpperCase`/`toLowerCase`, `trimStart`/`trimEnd` and `padStart`/`padEnd` into
       each other, and leaves a declaration or another method of the same name alone, as the Go and Python
       packs do
-- [ ] NAMED_VALUE_REMOVE and NAMED_VALUE_SWAP work on the properties of an object literal, also with `//` and
+- [x] NAMED_VALUE_REMOVE and NAMED_VALUE_SWAP work on the properties of an object literal, also with `//` and
       `/* */` comments between them, and leave a shorthand property (`{ total }`) alone
-- [ ] RETURN_EMPTY and RETURN_TRUE give each candidate value for the filter of task 5 to choose
-- [ ] Each edit is type-correct where the rule can see the types: for example INTEGER_INCREMENT moves a bigint
+- [x] RETURN_EMPTY and RETURN_TRUE give each candidate value for the filter of task 5 to choose
+- [x] Each edit is type-correct where the rule can see the types: for example INTEGER_INCREMENT moves a bigint
       literal by `1n`, and ARITHMETIC_BASE leaves a `+` with a string or template literal alone
-- [ ] A rule in `.mutants/operators/typescript/` of a repository also finds its code in `.tsx` and `.js` files
+- [x] A rule in `.mutants/operators/typescript/` of a repository also finds its code in `.tsx` and `.js` files
 
 **Affected Files/Modules:**
 - `internal/operator/operators/typescript/` — new, one YAML file for each required operator

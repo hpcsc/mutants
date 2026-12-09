@@ -1,0 +1,56 @@
+id: INCREMENT_DECREMENT/increment
+language: typescript
+rule:
+  pattern: $X++
+fix: $X--
+---
+id: INCREMENT_DECREMENT/decrement
+language: typescript
+rule:
+  pattern: $X--
+fix: $X++
+---
+id: INCREMENT_DECREMENT/prefix-increment
+language: typescript
+rule:
+  pattern: ++$X
+fix: --$X
+---
+id: INCREMENT_DECREMENT/prefix-decrement
+language: typescript
+rule:
+  pattern: --$X
+fix: ++$X
+---
+id: INCREMENT_DECREMENT/plus-assign
+language: typescript
+utils:
+  text:
+    any:
+      - kind: string
+      - kind: template_string
+      - all:
+          - kind: binary_expression
+          - has:
+              field: operator
+              regex: ^\+$
+          - any:
+              - has:
+                  field: left
+                  matches: text
+              - has:
+                  field: right
+                  matches: text
+rule:
+  pattern: $X += $N
+  not:
+    has:
+      field: right
+      matches: text
+fix: $X -= $N
+---
+id: INCREMENT_DECREMENT/minus-assign
+language: typescript
+rule:
+  pattern: $X -= $N
+fix: $X += $N

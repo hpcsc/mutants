@@ -1,0 +1,42 @@
+id: ARGUMENT_EMPTY
+language: typescript
+utils:
+  expression:
+    any:
+      - kind: identifier
+      - kind: this
+      - kind: number
+      - kind: string
+      - kind: template_string
+      - kind: regex
+      - kind: 'true'
+      - kind: 'false'
+      - kind: 'null'
+      - kind: object
+      - kind: array
+      - kind: function_expression
+      - kind: generator_function
+      - kind: arrow_function
+      - kind: class
+      - kind: call_expression
+      - kind: new_expression
+      - kind: member_expression
+      - kind: subscript_expression
+      - kind: await_expression
+      - kind: unary_expression
+      - kind: binary_expression
+      - kind: ternary_expression
+      - kind: update_expression
+      - kind: parenthesized_expression
+      - kind: as_expression
+      - kind: satisfies_expression
+      - kind: non_null_expression
+      - kind: assignment_expression
+      - kind: augmented_assignment_expression
+      - kind: yield_expression
+      - kind: sequence_expression
+rule:
+  matches: expression
+  inside:
+    kind: arguments
+fix: undefined

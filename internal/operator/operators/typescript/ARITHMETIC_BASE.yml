@@ -1,0 +1,49 @@
+id: ARITHMETIC_BASE/plus
+language: typescript
+utils:
+  text:
+    any:
+      - kind: string
+      - kind: template_string
+      - all:
+          - kind: binary_expression
+          - has:
+              field: operator
+              regex: ^\+$
+          - any:
+              - has:
+                  field: left
+                  matches: text
+              - has:
+                  field: right
+                  matches: text
+rule:
+  pattern: $A + $B
+  not:
+    has:
+      matches: text
+fix: $A - $B
+---
+id: ARITHMETIC_BASE/minus
+language: typescript
+rule:
+  pattern: $A - $B
+fix: $A + $B
+---
+id: ARITHMETIC_BASE/multiply
+language: typescript
+rule:
+  pattern: $A * $B
+fix: $A / $B
+---
+id: ARITHMETIC_BASE/divide
+language: typescript
+rule:
+  pattern: $A / $B
+fix: $A * $B
+---
+id: ARITHMETIC_BASE/remainder
+language: typescript
+rule:
+  pattern: $A % $B
+fix: $A * $B

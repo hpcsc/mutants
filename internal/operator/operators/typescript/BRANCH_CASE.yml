@@ -1,0 +1,23 @@
+id: BRANCH_CASE/case
+language: typescript
+rule:
+  kind: switch_case
+  has:
+    field: body
+    regex: \S
+  pattern:
+    context: 'switch (x) { case $VALUE: $$$EDIT }'
+    selector: switch_case
+fix: break
+---
+id: BRANCH_CASE/default
+language: typescript
+rule:
+  kind: switch_default
+  has:
+    field: body
+    regex: \S
+  pattern:
+    context: 'switch (x) { default: $$$EDIT }'
+    selector: switch_default
+fix: break

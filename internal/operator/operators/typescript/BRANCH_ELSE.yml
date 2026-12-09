@@ -1,0 +1,10 @@
+id: BRANCH_ELSE
+language: typescript
+rule:
+  kind: statement_block
+  inside:
+    kind: else_clause
+  pattern: '{ $$$EDIT }'
+  not:
+    regex: ^\{\s*\}$
+fix: ''

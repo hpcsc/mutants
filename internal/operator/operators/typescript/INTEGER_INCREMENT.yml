@@ -1,0 +1,57 @@
+id: INTEGER_INCREMENT/number
+language: typescript
+utils:
+  same_as_boundary:
+    any:
+      - inside:
+          kind: binary_expression
+          field: right
+          has:
+            field: operator
+            regex: ^(>=|<)$
+      - inside:
+          kind: binary_expression
+          field: left
+          has:
+            field: operator
+            regex: ^(>|<=)$
+rule:
+  kind: number
+  regex: ^[0-9][0-9_]*$
+  pattern: $N
+  not:
+    any:
+      - matches: same_as_boundary
+      - inside:
+          kind: pair
+          field: key
+fix: ($N+1)
+---
+id: INTEGER_INCREMENT/bigint
+language: typescript
+utils:
+  same_as_boundary:
+    any:
+      - inside:
+          kind: binary_expression
+          field: right
+          has:
+            field: operator
+            regex: ^(>=|<)$
+      - inside:
+          kind: binary_expression
+          field: left
+          has:
+            field: operator
+            regex: ^(>|<=)$
+rule:
+  kind: number
+  regex: ^[0-9][0-9_]*n$
+  pattern: $N
+  not:
+    any:
+      - matches: same_as_boundary
+      - inside:
+          kind: pair
+          field: key
+fix: ($N+1n)

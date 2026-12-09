@@ -1,0 +1,12 @@
+id: CONDITION_TRUE
+language: typescript
+rule:
+  kind: parenthesized_expression
+  inside:
+    kind: if_statement
+    field: condition
+    not:
+      has:
+        field: alternative
+        kind: else_clause
+fix: (true)

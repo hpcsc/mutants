@@ -1,0 +1,10 @@
+id: NAMED_VALUE_REMOVE
+language: typescript
+rule:
+  kind: pair
+  inside:
+    kind: object
+fix:
+  template: ''
+  expandEnd:
+    regex: ','

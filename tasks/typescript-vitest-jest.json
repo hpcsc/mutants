@@ -23,7 +23,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Add the TypeScript rule pack for each required operator",
       "language": "Go",
       "testable": true,

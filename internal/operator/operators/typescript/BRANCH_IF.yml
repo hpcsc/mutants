@@ -1,0 +1,11 @@
+id: BRANCH_IF
+language: typescript
+rule:
+  kind: statement_block
+  inside:
+    kind: if_statement
+    field: consequence
+  pattern: '{ $$$EDIT }'
+  not:
+    regex: ^\{\s*\}$
+fix: ''

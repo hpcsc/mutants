@@ -1,0 +1,175 @@
+id: INVERT_CALL/starts-with
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^startsWith$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: endsWith
+---
+id: INVERT_CALL/ends-with
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^endsWith$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: startsWith
+---
+id: INVERT_CALL/some
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^some$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: every
+---
+id: INVERT_CALL/every
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^every$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: some
+---
+id: INVERT_CALL/index-of
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^indexOf$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: lastIndexOf
+---
+id: INVERT_CALL/last-index-of
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^lastIndexOf$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: indexOf
+---
+id: INVERT_CALL/to-upper-case
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^toUpperCase$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: toLowerCase
+---
+id: INVERT_CALL/to-lower-case
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^toLowerCase$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: toUpperCase
+---
+id: INVERT_CALL/trim-start
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^trimStart$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: trimEnd
+---
+id: INVERT_CALL/trim-end
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^trimEnd$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: trimStart
+---
+id: INVERT_CALL/pad-start
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^padStart$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: padEnd
+---
+id: INVERT_CALL/pad-end
+language: typescript
+rule:
+  kind: property_identifier
+  regex: ^padEnd$
+  inside:
+    kind: member_expression
+    field: property
+    inside:
+      kind: call_expression
+      field: function
+fix: padStart
+---
+id: INVERT_CALL/math-min
+language: typescript
+rule:
+  kind: member_expression
+  regex: ^Math\.min$
+  inside:
+    kind: call_expression
+    field: function
+fix: Math.max
+---
+id: INVERT_CALL/math-max
+language: typescript
+rule:
+  kind: member_expression
+  regex: ^Math\.max$
+  inside:
+    kind: call_expression
+    field: function
+fix: Math.min

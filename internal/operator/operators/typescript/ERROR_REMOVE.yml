@@ -1,0 +1,14 @@
+id: ERROR_REMOVE
+language: typescript
+rule:
+  kind: throw_statement
+  inside:
+    any:
+      - kind: function_declaration
+      - kind: function_expression
+      - kind: generator_function_declaration
+      - kind: generator_function
+      - kind: arrow_function
+      - kind: method_definition
+    stopBy: end
+fix: return;

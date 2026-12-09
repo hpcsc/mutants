@@ -1,0 +1,47 @@
+id: CONDITIONALS_NEGATION/strict-eq
+language: typescript
+rule:
+  pattern: $A === $B
+fix: $A !== $B
+---
+id: CONDITIONALS_NEGATION/strict-ne
+language: typescript
+rule:
+  pattern: $A !== $B
+fix: $A === $B
+---
+id: CONDITIONALS_NEGATION/eq
+language: typescript
+rule:
+  pattern: $A == $B
+fix: $A != $B
+---
+id: CONDITIONALS_NEGATION/ne
+language: typescript
+rule:
+  pattern: $A != $B
+fix: $A == $B
+---
+id: CONDITIONALS_NEGATION/lt
+language: typescript
+rule:
+  pattern: $A < $B
+fix: $A >= $B
+---
+id: CONDITIONALS_NEGATION/ge
+language: typescript
+rule:
+  pattern: $A >= $B
+fix: $A < $B
+---
+id: CONDITIONALS_NEGATION/gt
+language: typescript
+rule:
+  pattern: $A > $B
+fix: $A <= $B
+---
+id: CONDITIONALS_NEGATION/le
+language: typescript
+rule:
+  pattern: $A <= $B
+fix: $A > $B

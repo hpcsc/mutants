@@ -1,0 +1,9 @@
+id: NAMED_VALUE_SWAP
+language: typescript
+rule:
+  kind: pair
+  inside:
+    kind: object
+  has:
+    field: value
+    pattern: $VALUE

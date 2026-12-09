@@ -3,6 +3,7 @@
 package operator_test
 
 import (
+	"cmp"
 	"context"
 	"go/format"
 	"os"
@@ -54,6 +55,42 @@ func elixirEditsOf(t *testing.T, operatorName, source string) []string {
 	return changesOf(findEditsIn(t, "a.ex", operatorName, source))
 }
 
+func typescriptEditsOf(t *testing.T, operatorName, source string) []string {
+	t.Helper()
+	return changesOf(findEditsIn(t, "a.ts", operatorName, source))
+}
+
+var javaScriptExtensions = []string{".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"}
+
+func sameEditsInEachExtension(t *testing.T, operatorName, source string) []string {
+	t.Helper()
+	root := t.TempDir()
+	var files []string
+	for _, extension := range javaScriptExtensions {
+		files = append(files, "a"+extension)
+		writeFile(t, filepath.Join(root, "a"+extension), source)
+	}
+	loaded, err := operator.Load("typescript", root, "")
+	require.NoError(t, err)
+	pack, err := loaded.Select([]string{operatorName})
+	require.NoError(t, err)
+
+	edits, err := pack.Edits(context.Background(), astgrep.New(root), root, files)
+
+	require.NoError(t, err)
+	slices.SortFunc(edits, func(a, b operator.Edit) int {
+		return cmp.Or(a.Start-b.Start, strings.Compare(a.Replacement, b.Replacement))
+	})
+	changes := map[string][]string{}
+	for _, edit := range edits {
+		changes[edit.File] = append(changes[edit.File], edit.Original+" -> "+edit.Replacement)
+	}
+	for _, file := range files {
+		require.Equal(t, changes["a.ts"], changes[file], file)
+	}
+	return changes["a.ts"]
+}
+
 func changesOf(edits []operator.Edit) []string {
 	var changes []string
 	for _, edit := range edits {
@@ -71,7 +108,11 @@ func findEditsIn(t *testing.T, file, operatorName, source string) []operator.Edi
 	t.Helper()
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, file), source)
-	loaded, err := operator.Load(map[string]string{".go": "go", ".py": "python", ".ex": "elixir"}[filepath.Ext(file)], root, "")
+	languages := map[string]string{".go": "go", ".py": "python", ".ex": "elixir"}
+	for _, extension := range javaScriptExtensions {
+		languages[extension] = "typescript"
+	}
+	loaded, err := operator.Load(languages[filepath.Ext(file)], root, "")
 	require.NoError(t, err)
 	pack, err := loaded.Select([]string{operatorName})
 	require.NoError(t, err)
@@ -1453,6 +1494,263 @@ end
 			require.Equal(t, []operator.Edit{
 				{File: "lib/shop.ex", Operator: "INTEGER_INCREMENT", Rule: "INTEGER_INCREMENT", Start: 24, End: 25, Original: "1", Replacement: "(1+1)"},
 			}, edits)
+		})
+	})
+
+	t.Run("typescript edits", func(t *testing.T) {
+		t.Run("the pack has a rule for each required operator of the catalog, and none for GUARD_REMOVE or RETURN_ERROR", func(t *testing.T) {
+			pack, err := operator.Load("typescript", t.TempDir(), "")
+
+			require.NoError(t, err)
+			require.ElementsMatch(t, []string{
+				"ARGUMENT_EMPTY", "ARITHMETIC_BASE", "BRANCH_CASE", "BRANCH_ELSE", "BRANCH_IF", "BREAK_AT_END", "BREAK_AT_START",
+				"CONDITIONALS_BOUNDARY", "CONDITIONALS_NEGATION", "CONDITION_TRUE", "ERROR_CAUSE_REMOVE", "ERROR_REMOVE",
+				"EXPRESSION_REMOVE", "INCREMENT_DECREMENT", "INTEGER_DECREMENT", "INTEGER_INCREMENT", "INVERT_CALL",
+				"INVERT_LOGICAL", "INVERT_NEGATIVES", "NAMED_VALUE_REMOVE", "NAMED_VALUE_SWAP", "REMOVE_LOGICAL_NOT",
+				"RETURN_EMPTY", "RETURN_TRUE", "STATEMENT_REMOVE",
+			}, operatorsOf(pack))
+		})
+
+		t.Run("CONDITIONALS_BOUNDARY moves each comparison to its boundary", func(t *testing.T) {
+			edits := sameEditsInEachExtension(t, "CONDITIONALS_BOUNDARY", "export const f = (a, b) => [a < b, a <= b, a > b, a >= b]\n")
+
+			require.Equal(t, []string{"a < b -> a <= b", "a <= b -> a < b", "a > b -> a >= b", "a >= b -> a > b"}, edits)
+		})
+
+		t.Run("CONDITIONALS_NEGATION negates each comparison, also the strict ones", func(t *testing.T) {
+			edits := sameEditsInEachExtension(t, "CONDITIONALS_NEGATION", "export const f = (a, b) => [a === b, a !== b, a == b, a != b, a < b, a >= b, a > b, a <= b]\n")
+
+			require.Equal(t, []string{
+				"a === b -> a !== b", "a !== b -> a === b", "a == b -> a != b", "a != b -> a == b",
+				"a < b -> a >= b", "a >= b -> a < b", "a > b -> a <= b", "a <= b -> a > b",
+			}, edits)
+		})
+
+		t.Run("ARITHMETIC_BASE changes each arithmetic operator, and skips a + that joins a string or a template", func(t *testing.T) {
+			source := "export const f = (a, b) => [a + b, a - b, a * b, a / b, a % b, \"id: \" + a, \"id: \" + a + b, a + \"-\" + b, a + `-${b}` + a, `${a}` + b, a + g(\"s\")]\n"
+
+			edits := sameEditsInEachExtension(t, "ARITHMETIC_BASE", source)
+
+			require.Equal(t, []string{"a + b -> a - b", "a - b -> a + b", "a * b -> a / b", "a / b -> a * b", "a % b -> a * b", `a + g("s") -> a - g("s")`}, edits)
+		})
+
+		t.Run("INCREMENT_DECREMENT swaps ++ and --, and += and -=, and skips a += of a string or of a join with a string", func(t *testing.T) {
+			source := "export function f(a, b, s) {\n  a++\n  b--\n  ++a\n  --b\n  a += b\n  a -= 1\n  s += \"x\"\n  s += \", \" + a\n  s += a + \", \"\n}\n"
+
+			edits := sameEditsInEachExtension(t, "INCREMENT_DECREMENT", source)
+
+			require.Equal(t, []string{"a++ -> a--", "b-- -> b++", "++a -> --a", "--b -> ++b", "a += b -> a -= b", "a -= 1 -> a += 1"}, edits)
+		})
+
+		t.Run("INVERT_LOGICAL swaps && and ||", func(t *testing.T) {
+			edits := sameEditsInEachExtension(t, "INVERT_LOGICAL", "export const f = (a, b) => [a && b, a || b]\n")
+
+			require.Equal(t, []string{"a && b -> a || b", "a || b -> a && b"}, edits)
+		})
+
+		t.Run("EXPRESSION_REMOVE makes each side of && true and each side of || false", func(t *testing.T) {
+			edits := sameEditsInEachExtension(t, "EXPRESSION_REMOVE", "export const f = (a, b) => [a && b, a || b]\n")
+
+			require.ElementsMatch(t, []string{"a && b -> true && b", "a && b -> a && true", "a || b -> false || b", "a || b -> a || false"}, edits)
+		})
+
+		t.Run("INVERT_CALL changes a method of a string or an array and Math.min or Math.max to its opposite, and skips a function and a method declaration of the same name", func(t *testing.T) {
+			source := "class Text {\n  startsWith(s) {\n    return s\n  }\n}\n\nexport const f = (s, xs, a, b) => [\n" +
+				"  s.startsWith(\"a\"), s.endsWith(\"a\"), xs.some(g), xs.every(g), s.indexOf(\"a\"), s.lastIndexOf(\"a\"),\n" +
+				"  s.toUpperCase(), s.toLowerCase(), s.trimStart(), s.trimEnd(), s.padStart(2), s.padEnd(2),\n" +
+				"  Math.min(a, b), Math.max(a, b), startsWith(s), s.split(\",\"),\n]\n"
+
+			edits := sameEditsInEachExtension(t, "INVERT_CALL", source)
+
+			require.Equal(t, []string{
+				"startsWith -> endsWith", "endsWith -> startsWith", "some -> every", "every -> some", "indexOf -> lastIndexOf", "lastIndexOf -> indexOf",
+				"toUpperCase -> toLowerCase", "toLowerCase -> toUpperCase", "trimStart -> trimEnd", "trimEnd -> trimStart", "padStart -> padEnd", "padEnd -> padStart",
+				"Math.min -> Math.max", "Math.max -> Math.min",
+			}, edits)
+		})
+
+		t.Run("INVERT_NEGATIVES removes the minus of a negative value, and skips a subtraction", func(t *testing.T) {
+			edits := sameEditsInEachExtension(t, "INVERT_NEGATIVES", "export const f = (a, b, xs) => -a + (a - b) * xs.at(-1)\n")
+
+			require.Equal(t, []string{"-a -> a", "-1 -> 1"}, edits)
+		})
+
+		t.Run("REMOVE_LOGICAL_NOT removes each !", func(t *testing.T) {
+			edits := sameEditsInEachExtension(t, "REMOVE_LOGICAL_NOT", "export const f = (a, b) => [!a, !!b]\n")
+
+			require.Equal(t, []string{"!a -> a", "!!b -> !b", "!b -> b"}, edits)
+		})
+
+		t.Run("INTEGER_INCREMENT and INTEGER_DECREMENT move an integer by one and a bigint by 1n, and skip a float, a hex number and the key of a property", func(t *testing.T) {
+			source := "export const f = (xs) => [xs[0] + 1_000, 10n, 1.5, 0x10, { 7: xs }]\n"
+
+			require.Equal(t, []string{"0 -> (0+1)", "1_000 -> (1_000+1)", "10n -> (10n+1n)"}, sameEditsInEachExtension(t, "INTEGER_INCREMENT", source))
+			require.Equal(t, []string{"0 -> (0-1)", "1_000 -> (1_000-1)", "10n -> (10n-1n)"}, sameEditsInEachExtension(t, "INTEGER_DECREMENT", source))
+		})
+
+		t.Run("INTEGER_INCREMENT and INTEGER_DECREMENT skip the move of a limit that makes the same change as CONDITIONALS_BOUNDARY", func(t *testing.T) {
+			source := "export const f = (n) => [n >= 10, n < 20, n > 30, n <= 40, 50 > n, 60 <= n, n === 70]\n"
+
+			require.Equal(t, []string{"30 -> (30+1)", "40 -> (40+1)", "70 -> (70+1)"}, sameEditsInEachExtension(t, "INTEGER_INCREMENT", source))
+			require.Equal(t, []string{"10 -> (10-1)", "20 -> (20-1)", "50 -> (50-1)", "60 -> (60-1)", "70 -> (70-1)"}, sameEditsInEachExtension(t, "INTEGER_DECREMENT", source))
+		})
+
+		t.Run("BRANCH_IF removes the statements of the body of an if and of an else if, and skips an empty body", func(t *testing.T) {
+			source := "export function f(a) {\n  if (a > 1) { g(a); h(a) } else if (a) { return a }\n  if (a) {}\n}\n"
+
+			edits := sameEditsInEachExtension(t, "BRANCH_IF", source)
+
+			require.Equal(t, []string{"g(a); h(a) -> ", "return a -> "}, edits)
+		})
+
+		t.Run("BRANCH_ELSE removes the statements of the body of an else, and skips an else if", func(t *testing.T) {
+			source := "export function f(a, b) {\n  if (a) { g(a) } else { h(a) }\n  if (b) { g(b) } else if (a) { h(b) }\n}\n"
+
+			edits := sameEditsInEachExtension(t, "BRANCH_ELSE", source)
+
+			require.Equal(t, []string{"h(a) -> "}, edits)
+		})
+
+		t.Run("CONDITION_TRUE makes the condition of an if with no else true, also of the last else if", func(t *testing.T) {
+			source := "export function f(a, b) {\n  if (a) { g(1) }\n  if (a) { g(2) } else { g(3) }\n  if (a) { g(4) } else if (b) { g(5) }\n}\n"
+
+			edits := sameEditsInEachExtension(t, "CONDITION_TRUE", source)
+
+			require.Equal(t, []string{"(a) -> (true)", "(b) -> (true)"}, edits)
+		})
+
+		t.Run("BRANCH_CASE puts break in place of the statements of a case and of a default, and skips a case with no statement", func(t *testing.T) {
+			source := "export function f(a) {\n  switch (a) {\n    case 1:\n    case 2: g(a); h(a); break\n    default: h(a)\n  }\n}\n"
+
+			edits := sameEditsInEachExtension(t, "BRANCH_CASE", source)
+
+			require.Equal(t, []string{"g(a); h(a); break -> break", "h(a) -> break"}, edits)
+		})
+
+		t.Run("STATEMENT_REMOVE keeps the value of an assignment and drops the assignment, and removes a call that stands alone, except super", func(t *testing.T) {
+			source := "export class A extends B {\n  constructor(o, client) {\n    super(o)\n    o.total = 0\n    g(o);\n    const n = 1\n  }\n\n" +
+				"  async close(client) {\n    await client.close()\n  }\n}\n"
+
+			edits := sameEditsInEachExtension(t, "STATEMENT_REMOVE", source)
+
+			require.Equal(t, []string{"o.total = 0 -> void (0)", "g(o); -> ;", "await client.close() -> ;"}, edits)
+		})
+
+		t.Run("RETURN_EMPTY gives each return value the empty values, for the filter of the adapter to choose", func(t *testing.T) {
+			edits := sameEditsInEachExtension(t, "RETURN_EMPTY", "export function f(a) {\n  return a.total\n}\n")
+
+			require.ElementsMatch(t, []string{
+				"a.total -> undefined", "a.total -> null", "a.total -> 0", `a.total -> ""`, "a.total -> false", "a.total -> []", "a.total -> {}",
+			}, edits)
+		})
+
+		t.Run("RETURN_TRUE makes each return value true, with one rule for a condition, false and a not, and one for the filter of the adapter", func(t *testing.T) {
+			source := "function f(a, b) {\n  if (a) {\n    return a < b\n  }\n  if (b) {\n    return false\n  }\n  if (a === b) {\n    return !a\n  }\n  return g(b)\n}\n"
+
+			var rules []string
+			for _, edit := range findEditsIn(t, "a.ts", "RETURN_TRUE", source) {
+				rules = append(rules, edit.Rule+" "+edit.Original+" -> "+edit.Replacement)
+			}
+
+			require.Equal(t, []string{
+				"RETURN_TRUE/condition a < b -> true", "RETURN_TRUE/condition false -> true", "RETURN_TRUE/condition !a -> true",
+				"RETURN_TRUE/annotated g(b) -> true",
+			}, rules)
+		})
+
+		t.Run("ERROR_REMOVE puts return in place of a throw in a function, an arrow function and a method, also before a statement on its line, and skips a throw outside a function", func(t *testing.T) {
+			source := "export function f(a) {\n  if (!a) {\n    throw new Error(\"a\")\n  }\n}\n" +
+				"export const g = () => {\n  throw new Error(\"g\")\n}\n" +
+				"export class C {\n  m() {\n    throw new Error(\"m\")\n  }\n}\n" +
+				"export function k(a) {\n  if (!a) throw new Error(\"k\"); g(a)\n}\n" +
+				"throw new Error(\"top\")\n"
+
+			edits := sameEditsInEachExtension(t, "ERROR_REMOVE", source)
+
+			require.Equal(t, []string{
+				`throw new Error("a") -> return;`, `throw new Error("g") -> return;`, `throw new Error("m") -> return;`, `throw new Error("k"); -> return;`,
+			}, edits)
+		})
+
+		t.Run("ERROR_CAUSE_REMOVE removes the cause of an error, also a cause in short form", func(t *testing.T) {
+			source := "export function f(err, cause) {\n  g(new Error(\"load\", { cause: err }))\n  g(new Error(\"save\", { cause }))\n  g(new Error(\"stop\"))\n}\n"
+
+			edits := sameEditsInEachExtension(t, "ERROR_CAUSE_REMOVE", source)
+
+			require.Equal(t, []string{
+				`new Error("load", { cause: err }) -> new Error("load")`,
+				`new Error("save", { cause }) -> new Error("save")`,
+			}, edits)
+		})
+
+		t.Run("BREAK_AT_START stops a for of loop before its first item, and skips a counting for loop", func(t *testing.T) {
+			source := "export function f(xs) {\n  for (const x of xs) {\n    g(x)\n    h(x)\n  }\n  for (let i = 0; i < 3; i++) {\n    g(i)\n  }\n}\n"
+
+			edits := findEditsIn(t, "a.js", "BREAK_AT_START", source)
+
+			require.Len(t, edits, 1)
+			require.Equal(t,
+				"export function f(xs) {\n  for (const x of xs) {\n    break\n    g(x)\n    h(x)\n  }\n  for (let i = 0; i < 3; i++) {\n    g(i)\n  }\n}\n",
+				source[:edits[0].Start]+edits[0].Replacement+source[edits[0].End:])
+		})
+
+		t.Run("BREAK_AT_END stops each loop after its first item", func(t *testing.T) {
+			source := "export function f(xs, n) {\n  for (const x of xs) {\n    g(x)\n  }\n  for (let i = 0; i < n; i++) {\n    g(i)\n  }\n" +
+				"  while (n) {\n    n--\n  }\n  do {\n    n++\n  } while (n < 3)\n}\n"
+
+			edits := sameEditsInEachExtension(t, "BREAK_AT_END", source)
+
+			require.Equal(t, []string{"g(x) -> g(x)\n    break", "g(i) -> g(i)\n    break", "n-- -> n--\n    break", "n++ -> n++\n    break"}, edits)
+		})
+
+		t.Run("BREAK_AT_END skips a loop that ends with return, break, continue or throw", func(t *testing.T) {
+			source := "export function f(xs) {\n  for (const x of xs) {\n    return x\n  }\n  while (xs) {\n    break\n  }\n" +
+				"  for (const x of xs) {\n    continue\n  }\n  while (xs) {\n    throw new Error(\"x\")\n  }\n}\n"
+
+			require.Empty(t, sameEditsInEachExtension(t, "BREAK_AT_END", source))
+		})
+
+		t.Run("NAMED_VALUE_REMOVE removes each property of an object with its comma, and skips a property in short form", func(t *testing.T) {
+			source := "export function f(a, total) {\n  return { paid: a.paid, owed: a.owed, total }\n}\n"
+
+			edits := findEditsIn(t, "a.js", "NAMED_VALUE_REMOVE", source)
+
+			require.Len(t, edits, 2)
+			require.Equal(t, "export function f(a, total) {\n  return {  owed: a.owed, total }\n}\n", source[:edits[0].Start]+edits[0].Replacement+source[edits[0].End:])
+			require.Equal(t, "export function f(a, total) {\n  return { paid: a.paid,  total }\n}\n", source[:edits[1].Start]+edits[1].Replacement+source[edits[1].End:])
+		})
+
+		t.Run("NAMED_VALUE_SWAP swaps the values of two properties next to each other, also with a comment between them, and skips a property in short form", func(t *testing.T) {
+			source := "export function f(a, total) {\n  return {\n    paid: a.paid, // the paid part\n    owed: a.owed, /* the rest */ due: a.due,\n    total,\n  }\n}\n"
+
+			edits := sameEditsInEachExtension(t, "NAMED_VALUE_SWAP", source)
+
+			require.Equal(t, []string{
+				"a.paid, // the paid part\n    owed: a.owed -> a.owed, // the paid part\n    owed: a.paid",
+				"a.owed, /* the rest */ due: a.due -> a.due, /* the rest */ due: a.owed",
+			}, edits)
+		})
+
+		t.Run("ARGUMENT_EMPTY gives each argument undefined, and skips a spread", func(t *testing.T) {
+			edits := sameEditsInEachExtension(t, "ARGUMENT_EMPTY", "export function f(a, rest) {\n  g(a.id, ...rest)\n}\n")
+
+			require.Equal(t, []string{"a.id -> undefined"}, edits)
+		})
+
+		t.Run("a rule in .mutants/operators/typescript of the repository also finds its code in a .tsx and a JavaScript file", func(t *testing.T) {
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, ".mutants/operators/typescript/NULLISH.yml"), "id: NULLISH\nlanguage: typescript\nrule:\n  pattern: $A ?? $B\nfix: $A || $B\n")
+			writeFile(t, filepath.Join(root, "a.tsx"), "export const F = (p) => <div>{p.n ?? 0}</div>\n")
+			writeFile(t, filepath.Join(root, "a.js"), "export const f = (n) => n ?? 0\n")
+			loaded, err := operator.Load("typescript", root, "")
+			require.NoError(t, err)
+			pack, err := loaded.Select([]string{"NULLISH"})
+			require.NoError(t, err)
+
+			edits, err := pack.Edits(context.Background(), astgrep.New(root), root, []string{"a.tsx", "a.js"})
+
+			require.NoError(t, err)
+			require.ElementsMatch(t, []string{"p.n ?? 0 -> p.n || 0", "n ?? 0 -> n || 0"}, changesOf(edits))
 		})
 	})
 }

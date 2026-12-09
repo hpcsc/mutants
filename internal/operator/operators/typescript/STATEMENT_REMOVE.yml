@@ -1,0 +1,24 @@
+id: STATEMENT_REMOVE/assign
+language: typescript
+rule:
+  kind: assignment_expression
+  pattern: $X = $E
+  inside:
+    kind: expression_statement
+fix: void ($E)
+---
+id: STATEMENT_REMOVE/call
+language: typescript
+rule:
+  kind: expression_statement
+  has:
+    any:
+      - kind: call_expression
+        not:
+          has:
+            field: function
+            kind: super
+      - kind: await_expression
+        has:
+          kind: call_expression
+fix: ';'
