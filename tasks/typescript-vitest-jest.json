@@ -119,7 +119,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Run the tests of each vitest project once with the real code",
       "language": "Go",
       "testable": true,

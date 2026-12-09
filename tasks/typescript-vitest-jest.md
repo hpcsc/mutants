@@ -345,24 +345,24 @@ folder, which loads the config of the project and keeps vitest's cache out of th
 the run. This run is the baseline of the time limit, and task 8 adds the coverage to it.
 
 **Acceptance Criteria:**
-- [ ] The project of a file is the nearest folder above it, inside the repository, that holds a
+- [x] The project of a file is the nearest folder above it, inside the repository, that holds a
       `package.json`. Its tests run one time for all its mutants, in that folder, with that folder as the root
       of vitest, and the runs of different projects run at the same time, up to `Settings.Workers`
-- [ ] A project uses vitest when its `package.json` names `vitest` in `dependencies` or `devDependencies`, or
+- [x] A project uses vitest when its `package.json` names `vitest` in `dependencies` or `devDependencies`, or
       its folder holds a vitest config file, or `Settings.Framework` is `vitest`
-- [ ] vitest runs from `node_modules/.bin` of the project, or of the nearest folder above it up to the root of
+- [x] vitest runs from `node_modules/.bin` of the project, or of the nearest folder above it up to the root of
       the repository that has one, as in a workspace that hoists its dependencies
-- [ ] A vitest project with no vitest binary up to the root: `Uncovered` returns an error that names the
+- [x] A vitest project with no vitest binary up to the root: `Uncovered` returns an error that names the
       project and tells to install its dependencies
-- [ ] Tests that fail with the real code: `Uncovered` returns a `*language.TestsFailWithRealCode` that names
+- [x] Tests that fail with the real code: `Uncovered` returns a `*language.TestsFailWithRealCode` that names
       the project and holds the output of the failure
-- [ ] Each mutant of a file in no project, of a project without vitest, or of a project with no test files is
+- [x] Each mutant of a file in no project, of a project without vitest, or of a project with no test files is
       NOT COVERED, with a detail that names the file or the project, so that such a project gives one row
-- [ ] The tests run with the settings of the vitest config of the project, or of its vite config when it has
+- [x] The tests run with the settings of the vitest config of the project, or of its vite config when it has
       no vitest config, so that a test that needs an alias or a setup file of that config passes
-- [ ] A project whose config defines more than one vitest project (`test.projects` or a workspace file) makes
+- [x] A project whose config defines more than one vitest project (`test.projects` or a workspace file) makes
       `Uncovered` return an error that says that mutants does not run vitest workspaces
-- [ ] The run writes no file into the work tree: `git status --porcelain --ignored` of the repository is the
+- [x] The run writes no file into the work tree: `git status --porcelain --ignored` of the repository is the
       same before and after
 
 **Affected Files/Modules:**

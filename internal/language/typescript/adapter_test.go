@@ -3,13 +3,20 @@
 package typescript_test
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/hpcsc/mutants/internal/diff"
 	"github.com/hpcsc/mutants/internal/language"
 	"github.com/hpcsc/mutants/internal/language/typescript"
+	"github.com/hpcsc/mutants/internal/mutant"
 	"github.com/hpcsc/mutants/internal/operator"
 	"github.com/stretchr/testify/require"
 )
@@ -59,6 +66,91 @@ func functionsOf(t *testing.T, adapter language.Adapter, root, file string, plac
 		names = append(names, adapter.Function(file, offset))
 	}
 	return names
+}
+
+const discountSource = "export function discount(total: number): number {\n  if (total >= 100) {\n    return 10\n  }\n  return 0\n}\n"
+
+// countedTest appends the folder of the run to the file that MUTANTS_TEST_COUNTER names, so that a test can count
+// the runs of each project.
+const countedTest = `import { appendFileSync } from 'node:fs'
+import { expect, test } from 'vitest'
+import { discount } from '../src/discount'
+
+test('gives 10 from 100', () => {
+  appendFileSync(process.env.MUTANTS_TEST_COUNTER as string, process.cwd() + '\n')
+  expect(discount(150)).toBe(10)
+})
+`
+
+const vitestManifest = "{\"private\": true, \"type\": \"module\", \"devDependencies\": {\"vitest\": \"" + vitestVersion + "\"}}\n"
+
+// vitestProject adds the files of a vitest project with tests in folder, and links its node_modules to the one
+// install of the tests.
+func vitestProject(t *testing.T, root, folder string, extra map[string]string) {
+	t.Helper()
+	files := map[string]string{
+		"package.json":          vitestManifest,
+		"src/discount.ts":       discountSource,
+		"test/discount.test.ts": countedTest,
+	}
+	for name, content := range extra {
+		files[name] = content
+	}
+	for name, content := range files {
+		path := filepath.Join(root, folder, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		if content != "" {
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+		}
+	}
+	require.NoError(t, os.Symlink(vitestModules, filepath.Join(root, folder, "node_modules")))
+}
+
+func counter(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "runs")
+	t.Setenv("MUTANTS_TEST_COUNTER", path)
+	return path
+}
+
+func runsOf(t *testing.T, counter string) []string {
+	t.Helper()
+	content, err := os.ReadFile(counter)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	require.NoError(t, err)
+	runs := strings.Fields(string(content))
+	slices.Sort(runs)
+	return runs
+}
+
+func mutantIn(file, function string) mutant.Mutant {
+	return mutant.Mutant{ID: mutant.ID{File: file, Function: function, Operator: "TEST", Number: 1}, File: file, Language: "typescript", Line: 2, Operator: "TEST"}
+}
+
+// filesOf gives each file under the folder with its size and its time of change, and follows a node_modules link.
+func filesOf(t *testing.T, folder string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	var walk func(string)
+	walk = func(dir string) {
+		require.NoError(t, filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+			require.NoError(t, err)
+			if entry.Type()&fs.ModeSymlink != 0 {
+				target, err := filepath.EvalSymlinks(path)
+				require.NoError(t, err)
+				walk(target)
+				return nil
+			}
+			info, err := entry.Info()
+			require.NoError(t, err)
+			files[path] = fmt.Sprintf("%d %s", info.Size(), info.ModTime())
+			return nil
+		}))
+	}
+	walk(folder)
+	return files
 }
 
 func TestAdapter(t *testing.T) {
@@ -344,6 +436,179 @@ let compute = function () {
 			}
 
 			require.Equal(t, []string{"second", "second", "second", "second"}, names)
+		})
+	})
+
+	t.Run("uncovered", func(t *testing.T) {
+		t.Run("runs the tests of each vitest project one time for all its mutants, in the folder of the project", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			vitestProject(t, root, "cart", nil)
+			runs := counter(t)
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{
+				mutantIn("shop/src/discount.ts", "discount"), mutantIn("shop/src/discount.ts", "other"), mutantIn("cart/src/discount.ts", "discount"),
+			}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Empty(t, uncovered)
+			require.Equal(t, []string{filepath.Join(root, "cart"), filepath.Join(root, "shop")}, runsOf(t, runs))
+		})
+
+		t.Run("finds vitest in the dependencies or the dev dependencies of a project, in its vitest config, and in Settings.Framework", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "listed", nil)
+			vitestProject(t, root, "configured", map[string]string{"package.json": "{\"private\": true}\n", "vitest.config.ts": "export default {}\n"})
+			vitestProject(t, root, "plain", map[string]string{"package.json": "{\"private\": true}\n"})
+			vitestProject(t, root, "dependency", map[string]string{"package.json": "{\"private\": true, \"dependencies\": {\"vitest\": \"" + vitestVersion + "\"}}\n"})
+			mutants := []mutant.Mutant{
+				mutantIn("listed/src/discount.ts", "a"), mutantIn("configured/src/discount.ts", "b"), mutantIn("plain/src/discount.ts", "c"), mutantIn("dependency/src/discount.ts", "d"),
+			}
+			runs := counter(t)
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+			require.NoError(t, err)
+			uncoveredWithSetting, err := typescript.New(root, typescript.Settings{Workers: 2, Framework: "vitest"}).Uncovered(context.Background(), mutants, diff.Lines{})
+			require.NoError(t, err)
+
+			require.Equal(t, map[mutant.ID]string{mutants[2].ID: "the project in plain uses no test framework that mutants runs: vitest"}, uncovered)
+			require.Empty(t, uncoveredWithSetting)
+			require.Equal(t, []string{
+				filepath.Join(root, "configured"), filepath.Join(root, "configured"), filepath.Join(root, "dependency"), filepath.Join(root, "dependency"),
+				filepath.Join(root, "listed"), filepath.Join(root, "listed"), filepath.Join(root, "plain"),
+			}, runsOf(t, runs))
+		})
+
+		t.Run("takes vitest from the node_modules of a folder above the project, up to the root", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "packages/app", nil)
+			require.NoError(t, os.Remove(filepath.Join(root, "packages/app/node_modules")))
+			require.NoError(t, os.Symlink(vitestModules, filepath.Join(root, "node_modules")))
+			runs := counter(t)
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("packages/app/src/discount.ts", "discount")}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, []string{filepath.Join(root, "packages/app")}, runsOf(t, runs))
+		})
+
+		t.Run("a vitest project with no vitest in node_modules returns an error that names the project and tells to install its dependencies", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			require.NoError(t, os.Remove(filepath.Join(root, "shop/node_modules")))
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			require.ErrorContains(t, err, "the vitest project in shop has no vitest in node_modules/.bin: install its dependencies")
+		})
+
+		t.Run("a vitest that does not start returns an error that names the project", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			require.NoError(t, os.Remove(filepath.Join(root, "shop/node_modules")))
+			require.NoError(t, os.MkdirAll(filepath.Join(root, "shop/node_modules/.bin"), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(root, "shop/node_modules/.bin/vitest"), []byte("not a program\n"), 0o644))
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			require.ErrorContains(t, err, "start the tests of the vitest project in shop")
+		})
+
+		t.Run("a vitest that writes no test results returns an error with its exit code and its output", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"vitest.config.ts": "if (!process.env.SHOP_SECRET) {\n  throw new Error('the config needs a secret')\n}\nexport default {}\n"})
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			require.ErrorContains(t, err, "vitest exited with code 1 in the project in shop and wrote no test results")
+			require.ErrorContains(t, err, "the config needs a secret")
+		})
+
+		t.Run("tests that fail with the real code return TestsFailWithRealCode, with the project and the output of the failure", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"test/broken.test.ts": "import { expect, test } from 'vitest'\n\ntest('broken total', () => {\n  expect(1 + 1).toBe(3)\n})\n"})
+			counter(t)
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			var failed *language.TestsFailWithRealCode
+			require.True(t, errors.As(err, &failed), "%v", err)
+			require.Equal(t, "the vitest project in shop", failed.Tests)
+			require.Contains(t, failed.Output, "broken total")
+		})
+
+		t.Run("each mutant of a file in no project, of a project without vitest, or of a project with no test files is NOT COVERED, with the file or the project", func(t *testing.T) {
+			root := newProject(t, map[string]string{"scripts/build.js": "export const n = 1\n", "lib/package.json": "{\"private\": true}\n", "lib/a.js": "export const n = 1\n"})
+			vitestProject(t, root, "web", map[string]string{"test/discount.test.ts": ""})
+			mutants := []mutant.Mutant{mutantIn("scripts/build.js", "n"), mutantIn("lib/a.js", "n"), mutantIn("web/src/discount.ts", "discount")}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{
+				mutants[0].ID: "no folder above scripts/build.js has a package.json",
+				mutants[1].ID: "the project in lib uses no test framework that mutants runs: vitest",
+				mutants[2].ID: "the vitest project in web has no tests",
+			}, uncovered)
+		})
+
+		t.Run("runs the tests with the vitest config of the project, or with its vite config when it has no vitest config", func(t *testing.T) {
+			aliasTest := "import { expect, test } from 'vitest'\nimport { discount } from '@/discount'\n\ntest('alias', () => {\n  expect(discount(150)).toBe(10)\n})\n"
+			setupTest := "import { expect, test } from 'vitest'\n\ntest('setup', () => {\n  expect((globalThis as any).ready).toBe(true)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "aliased", map[string]string{
+				"vitest.config.ts":   "import { defineConfig } from 'vitest/config'\nimport { fileURLToPath } from 'node:url'\n\nexport default defineConfig({ resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } } })\n",
+				"test/alias.test.ts": aliasTest,
+			})
+			vitestProject(t, root, "prepared", map[string]string{
+				"vite.config.mjs":    "export default { test: { setupFiles: ['./test/setup.ts'] } }\n",
+				"test/setup.ts":      "(globalThis as any).ready = true\n",
+				"test/setup.test.ts": setupTest,
+			})
+			runs := counter(t)
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("aliased/src/discount.ts", "a"), mutantIn("prepared/src/discount.ts", "b")}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Empty(t, uncovered)
+			require.Equal(t, []string{filepath.Join(root, "aliased"), filepath.Join(root, "prepared")}, runsOf(t, runs))
+		})
+
+		t.Run("a vitest config with more than one project returns an error that says that mutants does not run it", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "projects", map[string]string{"vitest.config.ts": "export default { test: { projects: ['packages/*'] } }\n"})
+			vitestProject(t, root, "workspace", map[string]string{"vitest.workspace.ts": "export default ['packages/*']\n"})
+
+			_, projectsErr := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("projects/src/discount.ts", "a")}, diff.Lines{})
+			_, workspaceErr := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("workspace/src/discount.ts", "b")}, diff.Lines{})
+
+			require.ErrorContains(t, projectsErr, "the vitest config of the project in projects has more than one project, and mutants does not run it")
+			require.ErrorContains(t, workspaceErr, "the vitest project in workspace has vitest.workspace.ts, and mutants does not run a vitest workspace")
+		})
+
+		t.Run("a snapshot that the project does not hold fails the tests, and gives no snapshot file", func(t *testing.T) {
+			snapshotTest := "import { expect, test } from 'vitest'\nimport { discount } from '../src/discount'\n\ntest('snapshot', () => {\n  expect(discount(150)).toMatchSnapshot()\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"test/discount.test.ts": snapshotTest})
+			before := filesOf(t, root)
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			var failed *language.TestsFailWithRealCode
+			require.True(t, errors.As(err, &failed), "%v", err)
+			require.Equal(t, before, filesOf(t, root))
+		})
+
+		t.Run("writes no file into the project or into the node_modules that it links", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"vitest.config.ts": "export default { test: { coverage: { enabled: true } } }\n"})
+			counter(t)
+			before := filesOf(t, root)
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, before, filesOf(t, root))
 		})
 	})
 }

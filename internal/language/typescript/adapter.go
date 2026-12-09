@@ -29,11 +29,15 @@ type Settings struct {
 }
 
 type adapter struct {
-	sources *sourceFiles
+	sources  *sourceFiles
+	coverage *coverage
 }
 
 func New(root string, settings Settings) language.Adapter {
-	return &adapter{sources: newSourceFiles(root, astgrep.New(root))}
+	return &adapter{
+		sources:  newSourceFiles(root, astgrep.New(root)),
+		coverage: newCoverage(settings, newProjects(root, settings.Framework)),
+	}
 }
 
 func (a *adapter) Name() string {
@@ -93,7 +97,7 @@ func (a *adapter) Function(file string, offset int) string {
 }
 
 func (a *adapter) Uncovered(ctx context.Context, mutants []mutant.Mutant, _ diff.Lines) (map[mutant.ID]string, error) {
-	return map[mutant.ID]string{}, nil
+	return a.coverage.uncovered(ctx, mutants)
 }
 
 func (a *adapter) Runner() mutant.Runner {
