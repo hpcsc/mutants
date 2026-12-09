@@ -200,7 +200,7 @@
     },
     {
       "n": 9,
-      "done": false,
+      "done": true,
       "title": "Connect the TypeScript adapter in the commands",
       "language": "Go",
       "testable": true,

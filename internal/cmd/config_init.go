@@ -12,6 +12,7 @@ import (
 
 	"github.com/hpcsc/mutants/internal/diff"
 	"github.com/hpcsc/mutants/internal/language/golang"
+	"github.com/hpcsc/mutants/internal/language/typescript"
 	"github.com/urfave/cli/v3"
 )
 
@@ -110,7 +111,11 @@ func configTemplate(base string, tags map[string]int) string {
 		"  # run starts a new VM, so it is off by default.\n  # confirm_kills: false\n\n")
 	text.WriteString("  # true tests the mutants in VMs that load the application and the tests one time. A new VM still\n" +
 		"  # checks each mutant that lives in the code that runs before the tests: when the application starts\n" +
-		"  # or a test file compiles. This runner is experimental.\n  # reuse_vm: false\n")
+		"  # or a test file compiles. This runner is experimental.\n  # reuse_vm: false\n\n")
+
+	text.WriteString("# The settings of TypeScript and JavaScript.\ntypescript:\n")
+	fmt.Fprintf(&text, "  # The test framework of each project: %s. By default, each project uses the framework that its\n"+
+		"  # package.json names, or whose config file is in its folder.\n  # framework: vitest\n", strings.Join(typescript.Frameworks(), " or "))
 	return text.String()
 }
 

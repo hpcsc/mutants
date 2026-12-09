@@ -14,7 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hpcsc/mutants/internal/language/elixir"
 	"github.com/hpcsc/mutants/internal/language/golang"
+	"github.com/hpcsc/mutants/internal/language/python"
+	"github.com/hpcsc/mutants/internal/language/typescript"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 )
@@ -33,7 +36,8 @@ func TestConfig(t *testing.T) {
 		t.Run("reads each setting of .mutants.yml", func(t *testing.T) {
 			root := t.TempDir()
 			content := "base: origin/main\nworkers: 2\noperators: [-ERROR_CAUSE_REMOVE]\nexclude: [\"**/*_gen.go\", \"vendor/**\"]\ncaller_gaps: true\n" +
-				"go:\n  tags: [unit]\n  zero_functions: [maybe.None]\n  exclude_types: [Fake*]\npython:\n  command: [uv, run, python]\nelixir:\n  confirm_kills: true\n  reuse_vm: true\n"
+				"go:\n  tags: [unit]\n  zero_functions: [maybe.None]\n  exclude_types: [Fake*]\npython:\n  command: [uv, run, python]\nelixir:\n  confirm_kills: true\n  reuse_vm: true\n" +
+				"typescript:\n  framework: vitest\n"
 			require.NoError(t, os.WriteFile(filepath.Join(root, ".mutants.yml"), []byte(content), 0o644))
 
 			loaded, err := loadConfig(root, t.TempDir(), io.Discard)
@@ -48,6 +52,7 @@ func TestConfig(t *testing.T) {
 				Go:         goConfig{Tags: []string{"unit"}, ZeroFunctions: []string{"maybe.None"}, ExcludeTypes: []string{"Fake*"}},
 				Python:     pythonConfig{Command: []string{"uv", "run", "python"}},
 				Elixir:     elixirConfig{ConfirmKills: true, ReuseVM: true},
+				TypeScript: typescriptConfig{Framework: "vitest"},
 			}, loaded)
 		})
 
@@ -64,7 +69,7 @@ func TestConfig(t *testing.T) {
 
 			_, err := loadConfig(root, t.TempDir(), io.Discard)
 
-			require.EqualError(t, err, "unknown key workerz in .mutants.yml (line 2): the keys are base, workers, operators, exclude, caller_gaps, go, python, elixir")
+			require.EqualError(t, err, "unknown key workerz in .mutants.yml (line 2): the keys are base, workers, operators, exclude, caller_gaps, go, python, elixir, typescript")
 		})
 
 		t.Run("an unknown key of a language returns an error that names it with its language, its line and the keys of the language", func(t *testing.T) {
@@ -74,6 +79,15 @@ func TestConfig(t *testing.T) {
 			_, err := loadConfig(root, t.TempDir(), io.Discard)
 
 			require.EqualError(t, err, "unknown key go.tagz in .mutants.yml (line 3): the keys of go are tags, zero_functions, exclude_types")
+		})
+
+		t.Run("an unknown key of typescript returns an error that names the keys of typescript", func(t *testing.T) {
+			root := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(root, ".mutants.yml"), []byte("typescript:\n  runner: vitest\n"), 0o644))
+
+			_, err := loadConfig(root, t.TempDir(), io.Discard)
+
+			require.EqualError(t, err, "unknown key typescript.runner in .mutants.yml (line 2): the keys of typescript are framework")
 		})
 
 		for _, scenario := range []struct{ name, content, message string }{
@@ -181,7 +195,7 @@ func TestConfig(t *testing.T) {
 				for _, key := range keysOf(reflect.TypeFor[config]()) {
 					require.True(t, strings.Contains(text, "\n"+key+":") || strings.Contains(text, "\n# "+key+":"), key)
 				}
-				for _, key := range slices.Concat(keysOf(reflect.TypeFor[goConfig]()), keysOf(reflect.TypeFor[pythonConfig]()), keysOf(reflect.TypeFor[elixirConfig]())) {
+				for _, key := range slices.Concat(keysOf(reflect.TypeFor[goConfig]()), keysOf(reflect.TypeFor[pythonConfig]()), keysOf(reflect.TypeFor[elixirConfig]()), keysOf(reflect.TypeFor[typescriptConfig]())) {
 					require.True(t, strings.Contains(text, "\n  "+key+":") || strings.Contains(text, "\n  # "+key+":"), key)
 				}
 			})
@@ -195,7 +209,7 @@ func TestConfig(t *testing.T) {
 
 		t.Run("each commented setting loads when it is uncommented, and a commented default is the real default", func(t *testing.T) {
 			root := t.TempDir()
-			keys := slices.Concat(keysOf(reflect.TypeFor[config]()), keysOf(reflect.TypeFor[goConfig]()), keysOf(reflect.TypeFor[pythonConfig]()), keysOf(reflect.TypeFor[elixirConfig]()))
+			keys := slices.Concat(keysOf(reflect.TypeFor[config]()), keysOf(reflect.TypeFor[goConfig]()), keysOf(reflect.TypeFor[pythonConfig]()), keysOf(reflect.TypeFor[elixirConfig]()), keysOf(reflect.TypeFor[typescriptConfig]()))
 			commented := regexp.MustCompile(`(?m)^( *)# (` + strings.Join(keys, "|") + `): `)
 			text := commented.ReplaceAllString(configTemplate("", nil), "$1$2: ")
 			require.NoError(t, os.WriteFile(filepath.Join(root, ".mutants.yml"), []byte(text), 0o644))
@@ -208,6 +222,8 @@ func TestConfig(t *testing.T) {
 			require.Equal(t, config{}.workers(command), loaded.workers(command))
 			require.Equal(t, config{}.callerGaps(command), loaded.callerGaps(command))
 			require.Equal(t, config{}.elixirSettings(4), loaded.elixirSettings(4))
+			_, err = loaded.typescriptSettings(4)
+			require.NoError(t, err)
 		})
 	})
 
@@ -253,6 +269,38 @@ func TestConfig(t *testing.T) {
 				ZeroFunctions: []string{"maybe.None"},
 				ExcludeTypes:  []string{"Fake*"},
 			}, loaded.goSettings(command, 1))
+		})
+
+		t.Run("the settings of each language take the workers of the run and the section of the language in the file", func(t *testing.T) {
+			loaded := config{
+				Go:         goConfig{Tags: []string{"unit"}},
+				Python:     pythonConfig{Command: []string{"uv", "run", "python"}},
+				Elixir:     elixirConfig{ConfirmKills: true},
+				TypeScript: typescriptConfig{Framework: "vitest"},
+			}
+
+			settings, err := loaded.languageSettings(parsed(t, newRunCommand()), 3)
+
+			require.NoError(t, err)
+			require.Equal(t, []any{
+				[]string{"unit"}, 3,
+				python.Settings{Command: []string{"uv", "run", "python"}, Workers: 3},
+				elixir.Settings{Workers: 3, ConfirmKills: true},
+				typescript.Settings{Workers: 3, Framework: "vitest"},
+			}, []any{settings.golang.Tags, settings.golang.Workers, settings.python, settings.elixir, settings.typescript})
+		})
+
+		t.Run("with no typescript.framework, each project names its own framework", func(t *testing.T) {
+			settings, err := config{}.languageSettings(parsed(t, newRunCommand()), 3)
+
+			require.NoError(t, err)
+			require.Equal(t, typescript.Settings{Workers: 3}, settings.typescript)
+		})
+
+		t.Run("a typescript.framework that mutants does not run returns an error that names the frameworks that it runs", func(t *testing.T) {
+			_, err := config{TypeScript: typescriptConfig{Framework: "mocha"}}.languageSettings(parsed(t, newRunCommand()), 3)
+
+			require.EqualError(t, err, "typescript.framework is mocha, and mutants runs vitest")
 		})
 
 		t.Run("with no flag and no file, the base is origin/HEAD, there are 4 workers, and no check for caller gaps", func(t *testing.T) {

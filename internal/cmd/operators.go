@@ -11,9 +11,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/hpcsc/mutants/internal/diff"
-	"github.com/hpcsc/mutants/internal/language/elixir"
-	"github.com/hpcsc/mutants/internal/language/golang"
-	"github.com/hpcsc/mutants/internal/language/python"
 	"github.com/hpcsc/mutants/internal/operator"
 	"github.com/hpcsc/mutants/internal/run"
 	"github.com/urfave/cli/v3"
@@ -37,7 +34,7 @@ func listOperators(ctx context.Context, cmd *cli.Command) error {
 		root = repository.Root()
 		sharedGitFolder, _ = repository.SharedGitFolder(ctx)
 	}
-	languages, err := newLanguages(root, sharedGitFolder, golang.Settings{}, python.Settings{}, elixir.Settings{}, cmd.Root().ErrWriter)
+	languages, err := newLanguages(root, sharedGitFolder, languageSettings{}, cmd.Root().ErrWriter)
 	if err != nil {
 		return err
 	}

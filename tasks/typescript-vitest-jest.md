@@ -507,19 +507,19 @@ that changes TypeScript or JavaScript code gets its mutants. `.mutants.yml` gets
 end-to-end tests and the JavaScript support files of the adapter from its own runs.
 
 **Acceptance Criteria:**
-- [ ] `.mutants.yml` takes a `typescript` section with the key `framework`; an unknown key in it gives the
+- [x] `.mutants.yml` takes a `typescript` section with the key `framework`; an unknown key in it gives the
       error that names the keys of `typescript`, as for the other languages
-- [ ] `mutants run` and `mutants rerun` exit 2 when `typescript.framework` names a framework that mutants does
+- [x] `mutants run` and `mutants rerun` exit 2 when `typescript.framework` names a framework that mutants does
       not run, with a message that names `vitest`
-- [ ] `mutants run` and `mutants rerun` give each changed `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`,
+- [x] `mutants run` and `mutants rerun` give each changed `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`,
       `.cjs` and `.jsx` file to the TypeScript adapter, with the workers and `typescript.framework`; `rerun`
       uses one worker
-- [ ] `mutants operators` lists each operator of the TypeScript pack with `typescript` in its first column
-- [ ] `mutants config init` writes a `typescript` section that names each of its keys, commented, and the
+- [x] `mutants operators` lists each operator of the TypeScript pack with `typescript` in its first column
+- [x] `mutants config init` writes a `typescript` section that names each of its keys, commented, and the
       uncommented template loads with the defaults
-- [ ] `newInstance`, `newLanguages`, `rerunMutant` and `listOperators` take one value that holds the settings
+- [x] `newInstance`, `newLanguages`, `rerunMutant` and `listOperators` take one value that holds the settings
       of each language
-- [ ] This repository's `.mutants.yml` excludes `e2e/**` and the JavaScript support files of
+- [x] This repository's `.mutants.yml` excludes `e2e/**` and the JavaScript support files of
       `internal/language/typescript`, as it excludes the Python support files
 
 **Affected Files/Modules:**

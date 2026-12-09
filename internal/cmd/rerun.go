@@ -56,10 +56,13 @@ func rerunMutant(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return cli.Exit(err, exitUsage)
 	}
+	settings, err := configured.languageSettings(cmd, 1)
+	if err != nil {
+		return cli.Exit(err, exitUsage)
+	}
 	// a reused VM loads the tests for many mutants, and rerun tests one
-	elixirSettings := configured.elixirSettings(1)
-	elixirSettings.ReuseVM = false
-	instance, err := newInstance(ctx, repository, configured.goSettings(cmd, 1), configured.pythonSettings(1), elixirSettings, cmd.Root().ErrWriter)
+	settings.elixir.ReuseVM = false
+	instance, err := newInstance(ctx, repository, settings, cmd.Root().ErrWriter)
 	if err != nil {
 		return cli.Exit(err, exitUsage)
 	}

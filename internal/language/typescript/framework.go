@@ -1,8 +1,10 @@
 package typescript
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/hpcsc/mutants/internal/process"
 )
@@ -50,3 +52,8 @@ type framework interface {
 }
 
 var frameworks = map[string]framework{"vitest": vitest{}}
+
+// Frameworks gives the names that Settings.Framework takes.
+func Frameworks() []string {
+	return slices.Sorted(maps.Keys(frameworks))
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/hpcsc/mutants/internal/language/elixir"
 	"github.com/hpcsc/mutants/internal/language/golang"
 	"github.com/hpcsc/mutants/internal/language/python"
+	"github.com/hpcsc/mutants/internal/language/typescript"
 	"github.com/urfave/cli/v3"
 	"go.yaml.in/yaml/v3"
 )
@@ -26,14 +27,15 @@ const (
 )
 
 type config struct {
-	Base       string       `yaml:"base"`
-	Workers    int          `yaml:"workers"`
-	Operators  []string     `yaml:"operators"`
-	Exclude    []string     `yaml:"exclude"`
-	CallerGaps bool         `yaml:"caller_gaps"`
-	Go         goConfig     `yaml:"go"`
-	Python     pythonConfig `yaml:"python"`
-	Elixir     elixirConfig `yaml:"elixir"`
+	Base       string           `yaml:"base"`
+	Workers    int              `yaml:"workers"`
+	Operators  []string         `yaml:"operators"`
+	Exclude    []string         `yaml:"exclude"`
+	CallerGaps bool             `yaml:"caller_gaps"`
+	Go         goConfig         `yaml:"go"`
+	Python     pythonConfig     `yaml:"python"`
+	Elixir     elixirConfig     `yaml:"elixir"`
+	TypeScript typescriptConfig `yaml:"typescript"`
 }
 
 type goConfig struct {
@@ -49,6 +51,17 @@ type pythonConfig struct {
 type elixirConfig struct {
 	ConfirmKills bool `yaml:"confirm_kills"`
 	ReuseVM      bool `yaml:"reuse_vm"`
+}
+
+type typescriptConfig struct {
+	Framework string `yaml:"framework"`
+}
+
+type languageSettings struct {
+	golang     golang.Settings
+	python     python.Settings
+	elixir     elixir.Settings
+	typescript typescript.Settings
 }
 
 func repositoryConfig(ctx context.Context, repository *diff.Repository, stderr io.Writer) (config, error) {
@@ -188,4 +201,21 @@ func (c config) pythonSettings(workers int) python.Settings {
 
 func (c config) elixirSettings(workers int) elixir.Settings {
 	return elixir.Settings{Workers: workers, ConfirmKills: c.Elixir.ConfirmKills, ReuseVM: c.Elixir.ReuseVM}
+}
+
+func (c config) typescriptSettings(workers int) (typescript.Settings, error) {
+	if c.TypeScript.Framework != "" && !slices.Contains(typescript.Frameworks(), c.TypeScript.Framework) {
+		return typescript.Settings{}, fmt.Errorf("typescript.framework is %s, and mutants runs %s", c.TypeScript.Framework, strings.Join(typescript.Frameworks(), " or "))
+	}
+	return typescript.Settings{Workers: workers, Framework: c.TypeScript.Framework}, nil
+}
+
+func (c config) languageSettings(cmd *cli.Command, workers int) (languageSettings, error) {
+	typescriptSettings, err := c.typescriptSettings(workers)
+	return languageSettings{
+		golang:     c.goSettings(cmd, workers),
+		python:     c.pythonSettings(workers),
+		elixir:     c.elixirSettings(workers),
+		typescript: typescriptSettings,
+	}, err
 }

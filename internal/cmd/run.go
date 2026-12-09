@@ -15,6 +15,7 @@ import (
 	"github.com/hpcsc/mutants/internal/language/elixir"
 	"github.com/hpcsc/mutants/internal/language/golang"
 	"github.com/hpcsc/mutants/internal/language/python"
+	"github.com/hpcsc/mutants/internal/language/typescript"
 	"github.com/hpcsc/mutants/internal/mutant"
 	"github.com/hpcsc/mutants/internal/operator"
 	"github.com/hpcsc/mutants/internal/operator/astgrep"
@@ -105,7 +106,11 @@ func runMutants(ctx context.Context, cmd *cli.Command) error {
 		CallerGaps:        configured.callerGaps(cmd),
 		Equivalents:       equivalents,
 	}
-	instance, err := newInstance(ctx, repository, configured.goSettings(cmd, runSettings.Workers), configured.pythonSettings(runSettings.Workers), configured.elixirSettings(runSettings.Workers), cmd.Root().ErrWriter)
+	settings, err := configured.languageSettings(cmd, runSettings.Workers)
+	if err != nil {
+		return cli.Exit(err, exitUsage)
+	}
+	instance, err := newInstance(ctx, repository, settings, cmd.Root().ErrWriter)
 	if err != nil {
 		return cli.Exit(err, exitUsage)
 	}
@@ -144,27 +149,30 @@ func exitOf(outcome run.Outcome, limit time.Duration) error {
 	return nil
 }
 
-func newInstance(ctx context.Context, repository *diff.Repository, goSettings golang.Settings, pythonSettings python.Settings, elixirSettings elixir.Settings, status io.Writer) (*run.Instance, error) {
+func newInstance(ctx context.Context, repository *diff.Repository, settings languageSettings, status io.Writer) (*run.Instance, error) {
 	if err := astgrep.CheckVersion(ctx); err != nil {
 		return nil, err
 	}
 	if executable, err := os.Executable(); err == nil {
-		goSettings.CacheProgram = []string{executable, "build-cache"}
+		settings.golang.CacheProgram = []string{executable, "build-cache"}
 	}
 	sharedGitFolder, err := repository.SharedGitFolder(ctx)
 	if err != nil {
 		return nil, err
 	}
-	languages, err := newLanguages(repository.Root(), sharedGitFolder, goSettings, pythonSettings, elixirSettings, status)
+	languages, err := newLanguages(repository.Root(), sharedGitFolder, settings, status)
 	if err != nil {
 		return nil, err
 	}
 	return run.New(repository, languages, astgrep.New(repository.Root()), status, isTerminal(status)), nil
 }
 
-func newLanguages(root, sharedGitFolder string, goSettings golang.Settings, pythonSettings python.Settings, elixirSettings elixir.Settings, stderr io.Writer) ([]run.Language, error) {
+func newLanguages(root, sharedGitFolder string, settings languageSettings, stderr io.Writer) ([]run.Language, error) {
 	var languages []run.Language
-	for _, adapter := range []language.Adapter{golang.New(root, goSettings), python.New(root, pythonSettings), elixir.New(root, elixirSettings)} {
+	adapters := []language.Adapter{
+		golang.New(root, settings.golang), python.New(root, settings.python), elixir.New(root, settings.elixir), typescript.New(root, settings.typescript),
+	}
+	for _, adapter := range adapters {
 		pack, err := operator.Load(adapter.Name(), root, sharedGitFolder)
 		if err != nil {
 			return nil, err
