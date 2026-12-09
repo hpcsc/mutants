@@ -95,7 +95,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Keep only the TypeScript edits that the declared types show to be type-correct",
       "language": "Go",
       "testable": true,

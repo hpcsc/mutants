@@ -1,4 +1,4 @@
-id: function
+id: named-function
 language: typescript
 rule:
   any:
@@ -76,3 +76,249 @@ rule:
           - kind: arrow_function
           - kind: function_expression
           - kind: generator_function
+---
+id: function
+language: typescript
+rule:
+  any:
+    - kind: function_declaration
+    - kind: generator_function_declaration
+    - kind: function_expression
+    - kind: generator_function
+    - kind: arrow_function
+    - kind: method_definition
+---
+id: returns
+language: typescript
+rule:
+  any:
+    - kind: function_declaration
+    - kind: generator_function_declaration
+    - kind: function_expression
+    - kind: generator_function
+    - kind: arrow_function
+    - kind: method_definition
+  has:
+    field: return_type
+    pattern: $RETURNS
+---
+id: async
+language: typescript
+rule:
+  any:
+    - kind: function_declaration
+    - kind: function_expression
+    - kind: arrow_function
+    - kind: method_definition
+  regex: ^(?:(?:public|private|protected|static|override)\s+)*async\b
+---
+id: literal-number
+language: typescript
+rule:
+  kind: number
+  not:
+    regex: n$
+  inside:
+    kind: pair
+    field: value
+---
+id: literal-bigint
+language: typescript
+rule:
+  kind: number
+  regex: n$
+  inside:
+    kind: pair
+    field: value
+---
+id: literal-string
+language: typescript
+rule:
+  any:
+    - kind: string
+    - kind: template_string
+  inside:
+    kind: pair
+    field: value
+---
+id: literal-boolean
+language: typescript
+rule:
+  any:
+    - kind: 'true'
+    - kind: 'false'
+  inside:
+    kind: pair
+    field: value
+---
+id: boolean-logical
+language: typescript
+utils:
+  logical:
+    kind: binary_expression
+    has:
+      field: operator
+      regex: ^(&&|\|\|)$
+  condition-place:
+    any:
+      - inside:
+          kind: parenthesized_expression
+          inside:
+            any:
+              - kind: if_statement
+              - kind: while_statement
+              - kind: do_statement
+            field: condition
+      - inside:
+          kind: for_statement
+          field: condition
+      - inside:
+          kind: ternary_expression
+          field: condition
+      - inside:
+          kind: unary_expression
+          has:
+            field: operator
+            regex: ^!$
+      - inside:
+          kind: parenthesized_expression
+          matches: condition-place
+      - inside:
+          matches: logical
+          all:
+            - matches: condition-place
+  condition:
+    any:
+      - kind: 'true'
+      - kind: 'false'
+      - all:
+          - kind: binary_expression
+          - has:
+              field: operator
+              regex: ^(<|<=|>|>=|==|!=|===|!==|instanceof|in)$
+      - all:
+          - kind: unary_expression
+          - has:
+              field: operator
+              regex: ^!$
+      - all:
+          - matches: logical
+          - has:
+              field: left
+              matches: condition
+          - has:
+              field: right
+              matches: condition
+      - all:
+          - kind: parenthesized_expression
+          - has:
+              matches: condition
+rule:
+  matches: logical
+  any:
+    - matches: condition-place
+    - all:
+        - has:
+            field: left
+            matches: condition
+        - has:
+            field: right
+            matches: condition
+---
+id: function-exit
+language: typescript
+utils:
+  function-body:
+    kind: statement_block
+    inside:
+      any:
+        - kind: function_declaration
+        - kind: generator_function_declaration
+        - kind: function_expression
+        - kind: generator_function
+        - kind: arrow_function
+        - kind: method_definition
+  exits:
+    any:
+      - kind: return_statement
+      - kind: throw_statement
+      - all:
+          - kind: statement_block
+          - has:
+              nthChild:
+                position: 1
+                reverse: true
+                ofRule:
+                  not:
+                    kind: comment
+              matches: exits
+      - all:
+          - kind: if_statement
+          - has:
+              field: consequence
+              matches: exits
+          - has:
+              field: alternative
+              has:
+                matches: exits
+  branch:
+    any:
+      - all:
+          - kind: statement_block
+          - any:
+              - inside:
+                  kind: if_statement
+                  field: consequence
+                  matches: last-statement
+              - inside:
+                  kind: else_clause
+                  inside:
+                    kind: if_statement
+                    matches: last-statement
+      - all:
+          - any:
+              - kind: switch_case
+              - kind: switch_default
+          - inside:
+              kind: switch_body
+              inside:
+                kind: switch_statement
+                matches: last-statement
+  last-statement:
+    any:
+      - all:
+          - nthChild:
+              position: 1
+              reverse: true
+              ofRule:
+                not:
+                  kind: comment
+          - inside:
+              any:
+                - matches: function-body
+                - matches: branch
+                - all:
+                    - kind: statement_block
+                    - matches: last-statement
+      - all:
+          - kind: if_statement
+          - inside:
+              kind: else_clause
+              inside:
+                kind: if_statement
+                matches: last-statement
+rule:
+  all:
+    - matches: branch
+    - any:
+        - all:
+            - kind: statement_block
+            - matches: exits
+        - has:
+            nthChild:
+              position: 1
+              reverse: true
+              ofRule:
+                not:
+                  kind: comment
+            matches: exits

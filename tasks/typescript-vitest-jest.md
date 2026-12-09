@@ -295,21 +295,21 @@ NOT VIABLE. `Keep` drops each TypeScript edit whose type the code does not show 
 file has no declared types, so its edits stay.
 
 **Acceptance Criteria:**
-- [ ] RETURN_EMPTY keeps the one value whose type is the declared return type of its function. For an async
+- [x] RETURN_EMPTY keeps the one value whose type is the declared return type of its function. For an async
       function, the declared type is the `T` of `Promise<T>`. A declared type with no empty value, such as a
       class, keeps no value
-- [ ] In a JavaScript file, RETURN_EMPTY keeps only `undefined`
-- [ ] In a TypeScript function with no return annotation, RETURN_EMPTY keeps no value, because the inferred
+- [x] In a JavaScript file, RETURN_EMPTY keeps only `undefined`
+- [x] In a TypeScript function with no return annotation, RETURN_EMPTY keeps no value, because the inferred
       type is not in the code
-- [ ] RETURN_TRUE of a value that is not a condition stays only in a function whose declared return type is
+- [x] RETURN_TRUE of a value that is not a condition stays only in a function whose declared return type is
       `boolean`, or `Promise<boolean>` for an async function
-- [ ] For each rule of the TypeScript pack whose fix can give a value of another type than the code it
+- [x] For each rule of the TypeScript pack whose fix can give a value of another type than the code it
       replaces, `Keep` in a TypeScript file keeps an edit only when the declared types show it type-correct,
       and in a JavaScript file keeps it. For example, in a `.ts` file: a swap of a string and a number
       property value is dropped and a swap of two number literals stays; a `throw` that becomes a `return`
       stays only in a function whose declared return type is `void`; the removal of an object literal
       property is dropped, because the literal does not show whether the property is optional
-- [ ] The same edits in a `.js` file stay
+- [x] The same edits in a `.js` file stay
 
 **Affected Files/Modules:**
 - `internal/language/typescript/adapter.go` — `Keep`

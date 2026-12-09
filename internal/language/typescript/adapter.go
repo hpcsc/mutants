@@ -13,6 +13,16 @@ import (
 	"github.com/hpcsc/mutants/internal/operator/astgrep"
 )
 
+const (
+	returnEmptyRules    = "RETURN_EMPTY/"
+	returnTrueAnnotated = "RETURN_TRUE/annotated"
+)
+
+var (
+	typeScriptExtensions = []string{".ts", ".mts", ".cts", ".tsx"}
+	javaScriptExtensions = []string{".js", ".mjs", ".cjs", ".jsx"}
+)
+
 type Settings struct {
 	Workers   int
 	Framework string
@@ -31,7 +41,7 @@ func (a *adapter) Name() string {
 }
 
 func (a *adapter) Extensions() []string {
-	return []string{".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"}
+	return slices.Concat(typeScriptExtensions, javaScriptExtensions)
 }
 
 func (a *adapter) IndentationMatters() bool {
@@ -46,8 +56,36 @@ func (a *adapter) TestFile(file string) bool {
 		slices.Contains(folders, "__tests__") || slices.Contains(folders, "__mocks__")
 }
 
+// vitest and jest strip the types with no check, so a mutant with a type error runs and is never NOT VIABLE.
 func (a *adapter) Keep(candidate operator.Edit) bool {
-	return candidate.Replacement != candidate.Original
+	if candidate.Replacement == candidate.Original {
+		return false
+	}
+	javaScript := slices.Contains(javaScriptExtensions, path.Ext(candidate.File))
+	switch {
+	case strings.HasPrefix(candidate.Rule, returnEmptyRules) && javaScript:
+		return candidate.Replacement == "undefined"
+	case strings.HasPrefix(candidate.Rule, returnEmptyRules):
+		return candidate.Replacement == a.emptyOf(a.sources.returnType(candidate.File, candidate.Start))
+	case candidate.Rule == returnTrueAnnotated:
+		return a.sources.returnType(candidate.File, candidate.Start) == "boolean"
+	case javaScript:
+		return true
+	}
+	switch candidate.Operator {
+	case "ERROR_REMOVE":
+		return a.emptyOf(a.sources.returnType(candidate.File, candidate.Start)) == "undefined"
+	case "NAMED_VALUE_REMOVE", "ARGUMENT_EMPTY":
+		return false
+	case "NAMED_VALUE_SWAP":
+		return a.sources.canSwap(candidate.File, candidate.Start, candidate.End)
+	case "INVERT_LOGICAL", "EXPRESSION_REMOVE":
+		return a.sources.isBooleanLogical(candidate.File, candidate.Start, candidate.End)
+	case "BRANCH_IF", "BRANCH_ELSE", "BRANCH_CASE":
+		return !a.sources.leavesFunction(candidate.File, candidate.Start, candidate.End) ||
+			a.emptyOf(a.sources.returnType(candidate.File, candidate.Start)) == "undefined"
+	}
+	return true
 }
 
 func (a *adapter) Function(file string, offset int) string {
@@ -60,6 +98,59 @@ func (a *adapter) Uncovered(ctx context.Context, mutants []mutant.Mutant, _ diff
 
 func (a *adapter) Runner() mutant.Runner {
 	return nil
+}
+
+func (a *adapter) emptyOf(returnType string) string {
+	members := a.unionOf(returnType)
+	switch {
+	case slices.Contains(members, "undefined"), slices.Contains(members, "void"):
+		return "undefined"
+	case slices.Contains(members, "null"):
+		return "null"
+	case len(members) != 1:
+		return ""
+	}
+	switch name := members[0]; {
+	case name == "number":
+		return "0"
+	case name == "string":
+		return `""`
+	case name == "boolean":
+		return "false"
+	case name == "any", name == "unknown":
+		return "undefined"
+	case name == "object", strings.HasPrefix(name, "Record<"):
+		return "{}"
+	case strings.HasSuffix(name, "[]"), strings.HasPrefix(name, "Array<"), strings.HasPrefix(name, "ReadonlyArray<"):
+		return "[]"
+	}
+	return ""
+}
+
+func (a *adapter) unionOf(returnType string) []string {
+	var members []string
+	depth, start := 0, 0
+	for i := 0; i < len(returnType); i++ {
+		switch returnType[i] {
+		case '<', '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case '>':
+			if !strings.HasSuffix(returnType[:i], "=") {
+				depth--
+			} else if depth == 0 {
+				return nil
+			}
+		case '|':
+			if depth == 0 {
+				members = append(members, strings.TrimSpace(returnType[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	members = append(members, strings.TrimSpace(returnType[start:]))
+	return slices.DeleteFunc(members, func(member string) bool { return member == "" })
 }
 
 var _ language.Adapter = (*adapter)(nil)
