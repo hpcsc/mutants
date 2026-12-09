@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/hpcsc/mutants/internal/process"
 )
@@ -25,6 +26,8 @@ var (
 type vitestPaths struct {
 	CacheFolder     string `json:"cacheFolder"`
 	TestResultsFile string `json:"testResultsFile"`
+	Original        string `json:"original,omitempty"`
+	Mutated         string `json:"mutated,omitempty"`
 }
 
 type vitest struct{}
@@ -38,10 +41,14 @@ func (v vitest) configured(folder string) bool {
 }
 
 func (v vitest) coverageCommand(p project, temp tempFolder) (process.Command, error) {
-	return v.command(p, temp)
+	return v.command(p, temp, vitestPaths{})
 }
 
-func (v vitest) command(p project, temp tempFolder) (process.Command, error) {
+func (v vitest) mutantCommand(p project, temp tempFolder, original, mutated string) (process.Command, error) {
+	return v.command(p, temp, vitestPaths{Original: original, Mutated: mutated})
+}
+
+func (v vitest) command(p project, temp tempFolder, paths vitestPaths) (process.Command, error) {
 	if workspace := v.find(p.folder, vitestWorkspaces); workspace != "" {
 		return process.Command{}, fmt.Errorf("the vitest project in %s has %s, and mutants does not run a vitest workspace", p.path, workspace)
 	}
@@ -53,12 +60,13 @@ func (v vitest) command(p project, temp tempFolder) (process.Command, error) {
 		}
 		header = fmt.Sprintf("import project from %s\n", path)
 	}
-	paths, err := json.Marshal(vitestPaths{CacheFolder: temp.cache(), TestResultsFile: temp.testResults()})
+	paths.CacheFolder, paths.TestResultsFile = temp.cacheFolder(), temp.testResultsFile()
+	values, err := json.Marshal(paths)
 	if err != nil {
 		return process.Command{}, err
 	}
 	config := filepath.Join(string(temp), "mutants.vitest.config.mjs")
-	if err := os.WriteFile(config, []byte(header+"const paths = "+string(paths)+"\n\n"+vitestConfig), 0o600); err != nil {
+	if err := os.WriteFile(config, []byte(header+"const paths = "+string(values)+"\n\n"+vitestConfig), 0o600); err != nil {
 		return process.Command{}, err
 	}
 	return process.Command{
@@ -67,6 +75,16 @@ func (v vitest) command(p project, temp tempFolder) (process.Command, error) {
 		Folder:    p.folder,
 		Env:       append(os.Environ(), "CI=true", "NO_COLOR=1"),
 	}, nil
+}
+
+// notViable gives the error of a test file that did not load because the mutated file did not transform.
+func (v vitest) notViable(results testResults) (string, bool) {
+	for _, file := range results.TestResults {
+		if strings.Contains(file.Message, "Transform failed") {
+			return strings.TrimSpace(file.Message), true
+		}
+	}
+	return "", false
 }
 
 // find gives the first of the files that the folder holds, and "" when it holds none.

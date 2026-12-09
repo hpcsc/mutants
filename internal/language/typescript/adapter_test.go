@@ -19,6 +19,7 @@ import (
 	"github.com/hpcsc/mutants/internal/mutant"
 	"github.com/hpcsc/mutants/internal/operator"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sync/errgroup"
 )
 
 func newProject(t *testing.T, files map[string]string) string {
@@ -81,6 +82,10 @@ test('gives 10 from 100', () => {
   expect(discount(150)).toBe(10)
 })
 `
+
+// unrelatedTest is larger than the other test files, so that vitest runs it first.
+var unrelatedTest = "import { expect, test } from 'vitest'\n\n" + strings.Repeat("// a test that imports no file of the project\n", 40) +
+	"test('adds', () => {\n  expect(1 + 1).toBe(2)\n})\n"
 
 const vitestManifest = "{\"private\": true, \"type\": \"module\", \"devDependencies\": {\"vitest\": \"" + vitestVersion + "\"}}\n"
 
@@ -151,6 +156,46 @@ func filesOf(t *testing.T, folder string) map[string]string {
 	}
 	walk(folder)
 	return files
+}
+
+func mutantOf(t *testing.T, root, file, original, replacement string) mutant.Mutant {
+	t.Helper()
+	edit := editOf(t, root, file, "TEST", original, replacement)
+	source, err := os.ReadFile(filepath.Join(root, file))
+	require.NoError(t, err)
+	before := string(source[:edit.Start])
+	return mutant.Mutant{
+		ID:          mutant.ID{File: file, Function: "f", Operator: "TEST", Number: edit.Start},
+		File:        file,
+		Language:    "typescript",
+		Line:        strings.Count(before, "\n") + 1,
+		Column:      edit.Start - strings.LastIndex(before, "\n"),
+		Start:       edit.Start,
+		End:         edit.End,
+		Operator:    "TEST",
+		Original:    original,
+		Replacement: replacement,
+	}
+}
+
+func verdictOf(t *testing.T, adapter language.Adapter, m mutant.Mutant) mutant.Verdict {
+	t.Helper()
+	_, err := adapter.Uncovered(context.Background(), []mutant.Mutant{m}, diff.Lines{})
+	require.NoError(t, err)
+	verdict, err := adapter.Runner().Run(context.Background(), m)
+	require.NoError(t, err)
+	return verdict
+}
+
+// fakeVitest runs the real vitest the first time, for the run with the real code, and runs the script after it.
+// The project then finds its packages in the node_modules of a folder above it.
+func fakeVitest(t *testing.T, root, folder, after string) {
+	t.Helper()
+	called := filepath.Join(t.TempDir(), "called")
+	script := "#!/bin/sh\nif [ -f " + called + " ]; then\n" + after + "\nfi\ntouch " + called + "\nexec " + filepath.Join(vitestModules, ".bin", "vitest") + " \"$@\"\n"
+	require.NoError(t, os.Remove(filepath.Join(root, folder, "node_modules")))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, folder, "node_modules/.bin"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, folder, "node_modules/.bin/vitest"), []byte(script), 0o755))
 }
 
 func TestAdapter(t *testing.T) {
@@ -537,6 +582,18 @@ let compute = function () {
 			require.Contains(t, failed.Output, "broken total")
 		})
 
+		t.Run("an error outside of each test with the real code returns TestsFailWithRealCode", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"test/rejected.test.ts": "import { test } from 'vitest'\n\ntest('starts a job', () => {\n  void Promise.reject(new Error('the job failed'))\n})\n"})
+			counter(t)
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			var failed *language.TestsFailWithRealCode
+			require.True(t, errors.As(err, &failed), "%v", err)
+			require.Contains(t, failed.Output, "the job failed")
+		})
+
 		t.Run("each mutant of a file in no project, of a project without vitest, or of a project with no test files is NOT COVERED, with the file or the project", func(t *testing.T) {
 			root := newProject(t, map[string]string{"scripts/build.js": "export const n = 1\n", "lib/package.json": "{\"private\": true}\n", "lib/a.js": "export const n = 1\n"})
 			vitestProject(t, root, "web", map[string]string{"test/discount.test.ts": ""})
@@ -608,6 +665,207 @@ let compute = function () {
 			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
 
 			require.NoError(t, err)
+			require.Equal(t, before, filesOf(t, root))
+		})
+	})
+
+	t.Run("run", func(t *testing.T) {
+		t.Run("a mutant that a test catches is KILLED, with the test file and the full name of the first failed test", func(t *testing.T) {
+			twoTests := strings.Replace(countedTest, "test('gives 10 from 100'", "test('gives 0 below 100', () => {\n  expect(discount(50)).toBe(0)\n})\n\ntest('gives 10 from 100'", 1)
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"test/discount.test.ts": twoTests, "test/a.test.ts": unrelatedTest})
+			counter(t)
+
+			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"))
+
+			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/discount.test.ts > gives 10 from 100", TestFile: "shop/test/discount.test.ts"}, verdict)
+		})
+
+		t.Run("a mutant that each test passes is LIVED", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			counter(t)
+
+			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/discount.ts", "total >= 100", "total > 100"))
+
+			require.Equal(t, mutant.Verdict{Status: mutant.Lived}, verdict)
+		})
+
+		t.Run("a mutant whose tests fail, and pass when they run again with the same limit, is UNSTABLE", func(t *testing.T) {
+			secondRunFails := `import { appendFileSync, readFileSync } from 'node:fs'
+import { expect, test } from 'vitest'
+import { discount } from '../src/discount'
+
+test('gives 10 from 100', () => {
+  const counter = process.env.MUTANTS_TEST_COUNTER as string
+  appendFileSync(counter, 'run\n')
+  expect(readFileSync(counter, 'utf8').split('\n').length - 1).not.toBe(2)
+  expect(discount(150)).toBe(10)
+})
+`
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"test/discount.test.ts": secondRunFails})
+			counter(t)
+
+			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/discount.ts", "total >= 100", "total > 100"))
+
+			require.Equal(t, mutant.Unstable, verdict.Status)
+			require.Contains(t, verdict.Detail, "a test failed, and passed when the tests ran again: shop/test/discount.test.ts > gives 10 from 100")
+		})
+
+		t.Run("a mutant whose file does not transform is NOT VIABLE with the error, and a mutant that throws while its module loads is KILLED", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"test/a.test.ts": unrelatedTest})
+			counter(t)
+			adapter := newAdapter(root)
+
+			broken := verdictOf(t, adapter, mutantOf(t, root, "shop/src/discount.ts", "total >= 100", "total >= "))
+			throwing := verdictOf(t, adapter, mutantOf(t, root, "shop/src/discount.ts", "export function discount", "throw new Error('the module broke')\nexport function discount"))
+
+			require.Equal(t, mutant.NotViable, broken.Status)
+			require.Contains(t, broken.Detail, "Transform failed")
+			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/discount.test.ts > the module broke", TestFile: "shop/test/discount.test.ts"}, throwing)
+		})
+
+		t.Run("a mutant that makes an error outside of each test is KILLED, with the exit code and the error", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			counter(t)
+
+			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/discount.ts", "return 10", "void Promise.reject(new Error('nobody waits for this'))\n    return 10"))
+
+			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "vitest exited with code 1: Error: nobody waits for this"}, verdict)
+		})
+
+		t.Run("a file that changed or went away after its mutant was made gives INFRA ERROR", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"src/other.ts": "export const other = 1\n"})
+			counter(t)
+			adapter := newAdapter(root)
+			changed := mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11")
+			gone := mutantOf(t, root, "shop/src/other.ts", "1", "2")
+			_, err := adapter.Uncovered(context.Background(), []mutant.Mutant{changed, gone}, diff.Lines{})
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(filepath.Join(root, "shop/src/discount.ts"), []byte("export const discount = () => 0\n"), 0o644))
+			require.NoError(t, os.Remove(filepath.Join(root, "shop/src/other.ts")))
+
+			changedVerdict, err := adapter.Runner().Run(context.Background(), changed)
+			require.NoError(t, err)
+			goneVerdict, err := adapter.Runner().Run(context.Background(), gone)
+			require.NoError(t, err)
+
+			require.Equal(t, mutant.Verdict{Status: mutant.InfraError, Detail: "shop/src/discount.ts changed after mutants read it"}, changedVerdict)
+			require.Equal(t, mutant.InfraError, goneVerdict.Status)
+			require.Contains(t, goneVerdict.Detail, "no such file or directory")
+		})
+
+		t.Run("a mutant of a file in no project with a test framework gives INFRA ERROR", func(t *testing.T) {
+			root := newProject(t, map[string]string{"scripts/build.js": "export const n = 1\n"})
+
+			verdict, err := newAdapter(root).Runner().Run(context.Background(), mutantOf(t, root, "scripts/build.js", "1", "2"))
+
+			require.NoError(t, err)
+			require.Equal(t, mutant.Verdict{Status: mutant.InfraError, Detail: "scripts/build.js is in no project with a test framework that mutants runs"}, verdict)
+		})
+
+		t.Run("a context that ended stops the run with its error", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			counter(t)
+			adapter := newAdapter(root)
+			m := mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11")
+			_, err := adapter.Uncovered(context.Background(), []mutant.Mutant{m}, diff.Lines{})
+			require.NoError(t, err)
+			ended, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			_, err = adapter.Runner().Run(ended, m)
+
+			require.ErrorIs(t, err, context.Canceled)
+		})
+
+		t.Run("the mutated source takes the place of the original file in each module that imports it, also through a re-export and an alias of the project config", func(t *testing.T) {
+			aliasTest := "import { expect, test } from 'vitest'\nimport { discount } from '@/index'\n\ntest('alias', () => {\n  expect(discount(150)).toBe(10)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{
+				"vitest.config.ts":      "import { defineConfig } from 'vitest/config'\nimport { fileURLToPath } from 'node:url'\n\nexport default defineConfig({ resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } } })\n",
+				"src/index.ts":          "export { discount } from './discount'\n",
+				"test/discount.test.ts": aliasTest,
+			})
+			counter(t)
+
+			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"))
+
+			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/discount.test.ts > alias", TestFile: "shop/test/discount.test.ts"}, verdict)
+		})
+
+		t.Run("a repository that a symbolic link opens gets the mutant in place of the real file", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			linked := filepath.Join(t.TempDir(), "linked")
+			require.NoError(t, os.Symlink(root, linked))
+			counter(t)
+
+			verdict := verdictOf(t, newAdapter(linked), mutantOf(t, linked, "shop/src/discount.ts", "return 10", "return 11"))
+
+			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/discount.test.ts > gives 10 from 100", TestFile: "shop/test/discount.test.ts"}, verdict)
+		})
+
+		t.Run("a project whose config turns coverage on gets a verdict for each mutant, and no coverage folder", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{"vitest.config.ts": "export default { test: { coverage: { enabled: true } } }\n"})
+			counter(t)
+			before := filesOf(t, root)
+
+			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"))
+
+			require.Equal(t, mutant.Killed, verdict.Status)
+			require.Equal(t, before, filesOf(t, root))
+		})
+
+		t.Run("a vitest that writes no test results, or that a signal stops, gives INFRA ERROR with its output", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "quiet", nil)
+			vitestProject(t, root, "stopped", nil)
+			fakeVitest(t, root, "quiet", "  echo 'vitest lost its worker'\n  exit 3")
+			fakeVitest(t, root, "stopped", "  echo 'vitest got a signal'\n  kill -KILL $$")
+			require.NoError(t, os.Symlink(vitestModules, filepath.Join(root, "node_modules")))
+			counter(t)
+			adapter := newAdapter(root)
+
+			quiet := verdictOf(t, adapter, mutantOf(t, root, "quiet/src/discount.ts", "return 10", "return 11"))
+			stopped := verdictOf(t, adapter, mutantOf(t, root, "stopped/src/discount.ts", "return 10", "return 11"))
+
+			require.Equal(t, mutant.Verdict{Status: mutant.InfraError, Detail: "vitest exited with code 3 and wrote no test results:\nvitest lost its worker"}, quiet)
+			require.Equal(t, mutant.Verdict{Status: mutant.InfraError, Detail: "a signal stopped the tests:\nvitest got a signal"}, stopped)
+		})
+
+		t.Run("mutants of one file that run at the same time each get their own verdict, and write no file into the project", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			counter(t)
+			adapter := newAdapter(root)
+			mutants := []mutant.Mutant{
+				mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"),
+				mutantOf(t, root, "shop/src/discount.ts", "total >= 100", "total > 100"),
+				mutantOf(t, root, "shop/src/discount.ts", "return 0", "return 1"),
+			}
+			_, err := adapter.Uncovered(context.Background(), mutants, diff.Lines{})
+			require.NoError(t, err)
+			before := filesOf(t, root)
+
+			statuses := make([]mutant.Status, len(mutants))
+			var group errgroup.Group
+			for i, m := range mutants {
+				group.Go(func() error {
+					verdict, err := adapter.Runner().Run(context.Background(), m)
+					statuses[i] = verdict.Status
+					return err
+				})
+			}
+
+			require.NoError(t, group.Wait())
+			require.Equal(t, []mutant.Status{mutant.Killed, mutant.Lived, mutant.Lived}, statuses)
 			require.Equal(t, before, filesOf(t, root))
 		})
 	})

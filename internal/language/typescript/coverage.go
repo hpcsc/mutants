@@ -3,9 +3,9 @@ package typescript
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/hpcsc/mutants/internal/language"
 	"github.com/hpcsc/mutants/internal/mutant"
@@ -20,10 +20,11 @@ type coverage struct {
 }
 
 type coverageRun struct {
-	once    sync.Once
-	project project
-	noTests bool
-	err     error
+	once     sync.Once
+	project  project
+	noTests  bool
+	duration time.Duration
+	err      error
 }
 
 func newCoverage(settings Settings, projects *projects) *coverage {
@@ -91,30 +92,31 @@ func (r *coverageRun) measure(ctx context.Context) error {
 	if r.project.binary == "" {
 		return fmt.Errorf("the %s project in %s has no %s in node_modules/.bin: install its dependencies, for example with npm install", name, path, name)
 	}
-	folder, err := os.MkdirTemp("", "mutants-coverage-")
+	temp, err := newTempFolder("mutants-coverage-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(folder)
-	temp := tempFolder(folder)
+	defer temp.remove()
 	test, err := r.project.framework.coverageCommand(r.project, temp)
 	if err != nil {
 		return err
 	}
+	started := time.Now()
 	tested, err := test.Run(ctx)
+	r.duration = time.Since(started)
 	if err != nil {
 		return fmt.Errorf("start the tests of the %s project in %s: %w", name, path, err)
 	}
 	if strings.Contains(tested.Tail, workspaceMarker) {
 		return fmt.Errorf("the %s config of the project in %s has more than one project, and mutants does not run it", name, path)
 	}
-	results, err := readTestResults(temp.testResults())
+	results, err := readTestResults(temp.testResultsFile())
 	switch {
 	case err != nil:
 		return fmt.Errorf("%s exited with code %d in the project in %s and wrote no test results:\n%s", name, tested.Code, path, strings.TrimSpace(tested.Tail))
 	case len(results.TestResults) == 0:
 		r.noTests = true
-	case !results.Success:
+	case tested.Code != 0:
 		return &language.TestsFailWithRealCode{Tests: fmt.Sprintf("the %s project in %s", name, path), Output: strings.TrimSpace(tested.Tail)}
 	}
 	return nil

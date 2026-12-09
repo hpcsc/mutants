@@ -148,7 +148,7 @@
     },
     {
       "n": 7,
-      "done": false,
+      "done": true,
       "title": "Run each TypeScript mutant with vitest",
       "language": "Go",
       "testable": true,

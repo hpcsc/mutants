@@ -31,12 +31,16 @@ type Settings struct {
 type adapter struct {
 	sources  *sourceFiles
 	coverage *coverage
+	runner   *runner
 }
 
 func New(root string, settings Settings) language.Adapter {
+	projects := newProjects(root, settings.Framework)
+	coverage := newCoverage(settings, projects)
 	return &adapter{
 		sources:  newSourceFiles(root, astgrep.New(root)),
-		coverage: newCoverage(settings, newProjects(root, settings.Framework)),
+		coverage: coverage,
+		runner:   &runner{root: root, projects: projects, coverage: coverage},
 	}
 }
 
@@ -101,7 +105,7 @@ func (a *adapter) Uncovered(ctx context.Context, mutants []mutant.Mutant, _ diff
 }
 
 func (a *adapter) Runner() mutant.Runner {
-	return nil
+	return a.runner
 }
 
 func (a *adapter) emptyOf(returnType string) string {

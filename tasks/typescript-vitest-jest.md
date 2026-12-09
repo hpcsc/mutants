@@ -404,21 +404,21 @@ in the wrapper config gives the mutated source for the original file. vitest run
 with a JSON reporter, and the verdict comes from the test results. Nothing is written into the work tree.
 
 **Acceptance Criteria:**
-- [ ] A mutant that a test catches is KILLED, with the first failed test (its file and its full name) as the
+- [x] A mutant that a test catches is KILLED, with the first failed test (its file and its full name) as the
       detail
-- [ ] A mutant that each test of the project passes is LIVED
-- [ ] A mutant whose tests fail, and then pass when they run again with the same limit, is UNSTABLE
-- [ ] A mutant whose file does not transform is NOT VIABLE, with the error as the detail; a mutant that throws
+- [x] A mutant that each test of the project passes is LIVED
+- [x] A mutant whose tests fail, and then pass when they run again with the same limit, is UNSTABLE
+- [x] A mutant whose file does not transform is NOT VIABLE, with the error as the detail; a mutant that throws
       while its module loads is KILLED
-- [ ] The mutated source takes the place of the original file in each module of the test run that imports
+- [x] The mutated source takes the place of the original file in each module of the test run that imports
       it, also through a re-export and through an alias of the config of the project; no other file changes
-- [ ] The coverage setting of the project does not run in a mutant run: a project whose config turns coverage
+- [x] The coverage setting of the project does not run in a mutant run: a project whose config turns coverage
       on still gets each verdict, and gets no coverage folder
-- [ ] A signal that stops vitest, or a run that writes no test results, gives INFRA ERROR with the output as
+- [x] A signal that stops vitest, or a run that writes no test results, gives INFRA ERROR with the output as
       the detail
-- [ ] The tests of a mutant run with `process.TestLimit` of the baseline of task 6, run again after a timeout
+- [x] The tests of a mutant run with `process.TestLimit` of the baseline of task 6, run again after a timeout
       with twice the limit, and stop as one process group (task 10 checks TIMED OUT end to end)
-- [ ] The run writes no file into the work tree, also when several mutants of one file run at the same time
+- [x] The run writes no file into the work tree, also when several mutants of one file run at the same time
 
 **Affected Files/Modules:**
 - `internal/language/typescript/runner.go` — new, `Run`
