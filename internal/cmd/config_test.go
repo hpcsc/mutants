@@ -297,10 +297,17 @@ func TestConfig(t *testing.T) {
 			require.Equal(t, typescript.Settings{Workers: 3}, settings.typescript)
 		})
 
+		t.Run("typescript.framework takes jest as it takes vitest", func(t *testing.T) {
+			settings, err := config{TypeScript: typescriptConfig{Framework: "jest"}}.languageSettings(parsed(t, newRunCommand()), 3)
+
+			require.NoError(t, err)
+			require.Equal(t, typescript.Settings{Workers: 3, Framework: "jest"}, settings.typescript)
+		})
+
 		t.Run("a typescript.framework that mutants does not run returns an error that names the frameworks that it runs", func(t *testing.T) {
 			_, err := config{TypeScript: typescriptConfig{Framework: "mocha"}}.languageSettings(parsed(t, newRunCommand()), 3)
 
-			require.EqualError(t, err, "typescript.framework is mocha, and mutants runs vitest")
+			require.EqualError(t, err, "typescript.framework is mocha, and mutants runs jest or vitest")
 		})
 
 		t.Run("with no flag and no file, the base is origin/HEAD, there are 4 workers, and no check for caller gaps", func(t *testing.T) {

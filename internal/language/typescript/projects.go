@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,7 +14,9 @@ type project struct {
 	folder    string
 	path      string
 	framework framework
-	binary    string
+	// conflict is the error of a project that names more than one framework, which has no framework.
+	conflict error
+	binary   string
 }
 
 // fromFolder takes a file of the project as a path from the root of the repository, and gives its path from the
@@ -69,7 +72,8 @@ func (p *projects) find(start string) project {
 	if err != nil {
 		return project{}
 	}
-	found := project{folder: folder, path: filepath.ToSlash(path), framework: p.frameworkOf(folder)}
+	found := project{folder: folder, path: filepath.ToSlash(path)}
+	found.framework, found.conflict = p.frameworkOf(found.folder, found.path)
 	if found.framework != nil {
 		if bin := p.nearest(folder, filepath.Join("node_modules", ".bin", found.framework.name())); bin != "" {
 			found.binary = filepath.Join(bin, "node_modules", ".bin", found.framework.name())
@@ -91,9 +95,11 @@ func (p *projects) nearest(start, path string) string {
 	return ""
 }
 
-func (p *projects) frameworkOf(folder string) framework {
+// frameworkOf gives the framework of the project in folder, nil when the project names no framework, and an error
+// when it names more than one.
+func (p *projects) frameworkOf(folder, path string) (framework, error) {
 	if p.framework != "" {
-		return frameworks[p.framework]
+		return frameworks[p.framework], nil
 	}
 	var manifest struct {
 		Dependencies    map[string]string `json:"dependencies"`
@@ -102,12 +108,19 @@ func (p *projects) frameworkOf(folder string) framework {
 	if content, err := os.ReadFile(filepath.Join(folder, "package.json")); err == nil {
 		_ = json.Unmarshal(content, &manifest)
 	}
-	for _, f := range frameworks {
-		_, dependency := manifest.Dependencies[f.name()]
-		_, devDependency := manifest.DevDependencies[f.name()]
-		if dependency || devDependency || f.configured(folder) {
-			return f
+	var named []string
+	for _, name := range Frameworks() {
+		_, dependency := manifest.Dependencies[name]
+		_, devDependency := manifest.DevDependencies[name]
+		if dependency || devDependency || frameworks[name].configured(folder) {
+			named = append(named, name)
 		}
 	}
-	return nil
+	if len(named) > 1 {
+		return nil, fmt.Errorf("the project in %s uses %s: name the framework of its tests with typescript.framework", path, strings.Join(named, " and "))
+	}
+	if len(named) == 0 {
+		return nil, nil
+	}
+	return frameworks[named[0]], nil
 }

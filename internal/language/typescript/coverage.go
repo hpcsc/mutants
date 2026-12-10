@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +14,8 @@ import (
 	"github.com/hpcsc/mutants/internal/mutant"
 	"golang.org/x/sync/errgroup"
 )
+
+var globCharacter = regexp.MustCompile(`[\[\]{}()*?!+@]`)
 
 type coverage struct {
 	settings Settings
@@ -42,6 +45,9 @@ func (c *coverage) uncovered(ctx context.Context, mutants []mutant.Mutant) (map[
 	var measured []project
 	for _, m := range mutants {
 		project, _ := c.projects.of(m.File)
+		if project.conflict != nil {
+			return nil, project.conflict
+		}
 		if project.framework == nil {
 			continue
 		}
@@ -70,7 +76,7 @@ func (c *coverage) uncovered(ctx context.Context, mutants []mutant.Mutant) (map[
 			uncovered[m.ID] = fmt.Sprintf("no folder above %s has a package.json", m.File)
 			continue
 		case project.framework == nil:
-			uncovered[m.ID] = fmt.Sprintf("the project in %s uses no test framework that mutants runs: vitest", project.path)
+			uncovered[m.ID] = fmt.Sprintf("the project in %s uses no test framework that mutants runs: %s", project.path, strings.Join(Frameworks(), " or "))
 			continue
 		}
 		run := c.runOf(project, files[project.folder])
@@ -125,11 +131,11 @@ func (r *coverageRun) measure(ctx context.Context) error {
 		return err
 	}
 	defer temp.remove()
-	var changed []string
+	var include []string
 	for _, file := range r.changed {
-		changed = append(changed, r.project.fromFolder(file))
+		include = append(include, globCharacter.ReplaceAllString(r.project.fromFolder(file), `\$0`))
 	}
-	test, err := r.project.framework.coverageCommand(r.project, temp, changed)
+	test, err := r.project.framework.coverageCommand(r.project, temp, include)
 	if err != nil {
 		return err
 	}
@@ -139,18 +145,19 @@ func (r *coverageRun) measure(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("start the tests of the %s project in %s: %w", name, projectPath, err)
 	}
-	if strings.Contains(tested.Tail, workspaceMarker) {
+	tail := withoutColor(tested.Tail)
+	if strings.Contains(tail, workspaceMarker) {
 		return fmt.Errorf("the %s config of the project in %s has more than one project, and mutants does not run it", name, projectPath)
 	}
 	results, err := readTestResults(temp.testResultsFile())
 	switch {
 	case err != nil:
-		return fmt.Errorf("%s exited with code %d in the project in %s and wrote no test results:\n%s", name, tested.Code, projectPath, strings.TrimSpace(tested.Tail))
+		return fmt.Errorf("%s exited with code %d in the project in %s and wrote no test results:\n%s", name, tested.Code, projectPath, strings.TrimSpace(tail))
 	case len(results.TestResults) == 0:
 		r.noTests = true
 		return nil
 	case tested.Code != 0:
-		return &language.TestsFailWithRealCode{Tests: fmt.Sprintf("the %s project in %s", name, projectPath), Output: strings.TrimSpace(tested.Tail)}
+		return &language.TestsFailWithRealCode{Tests: fmt.Sprintf("the %s project in %s", name, projectPath), Output: strings.TrimSpace(tail)}
 	}
 	covered, err := readCoverage(filepath.Join(temp.coverageFolder(), "coverage-final.json"))
 	if err != nil {

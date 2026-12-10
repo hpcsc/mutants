@@ -262,7 +262,7 @@
     },
     {
       "n": 11,
-      "done": false,
+      "done": true,
       "title": "Run the TypeScript mutants of a jest project",
       "language": "Go",
       "testable": true,

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -14,11 +13,9 @@ import (
 )
 
 //go:embed mutants.vitest.config.mjs
-var vitestConfig string
+var vitestWrapperConfig string
 
 const workspaceMarker = "MUTANTS_WORKSPACE"
-
-var globCharacter = regexp.MustCompile(`[\[\]{}()*?!+@]`)
 
 var (
 	coverageProviders = []string{"v8", "istanbul"}
@@ -48,20 +45,16 @@ func (v vitest) configured(folder string) bool {
 	return v.find(folder, vitestConfigs) != ""
 }
 
-func (v vitest) coverageCommand(p project, temp tempFolder, changed []string) (process.Command, error) {
+func (v vitest) coverageCommand(p project, temp tempFolder, include []string) (process.Command, error) {
 	provider := v.coverageProvider(p)
 	if provider == "" {
 		return process.Command{}, fmt.Errorf("the vitest project in %s has no @vitest/coverage-v8 or @vitest/coverage-istanbul: add one to its devDependencies", p.path)
 	}
-	include := make([]string, 0, len(changed))
-	for _, file := range changed {
-		include = append(include, globCharacter.ReplaceAllString(file, `\$0`))
-	}
 	return v.command(p, temp, nil, &vitestCoverage{Provider: provider, Include: include})
 }
 
-func (v vitest) mutantCommand(p project, temp tempFolder, file mutatedFile) (process.Command, error) {
-	return v.command(p, temp, &file, nil)
+func (v vitest) mutantCommand(p project, temp tempFolder, o overlay) (process.Command, error) {
+	return v.command(p, temp, &o, nil)
 }
 
 // coverageProvider looks for a provider as Node looks for a package: in node_modules of the project and of each
@@ -79,20 +72,20 @@ func (v vitest) coverageProvider(p project) string {
 	}
 }
 
-func (v vitest) command(p project, temp tempFolder, file *mutatedFile, coverage *vitestCoverage) (process.Command, error) {
+func (v vitest) command(p project, temp tempFolder, o *overlay, coverage *vitestCoverage) (process.Command, error) {
 	if workspace := v.find(p.folder, vitestWorkspaces); workspace != "" {
 		return process.Command{}, fmt.Errorf("the vitest project in %s has %s, and mutants does not run a vitest workspace", p.path, workspace)
 	}
-	header := "const project = {}\n"
+	header := "const projectConfig = {}\n"
 	if config := v.find(p.folder, slices.Concat(vitestConfigs, viteConfigs)); config != "" {
 		path, err := json.Marshal(filepath.Join(p.folder, config))
 		if err != nil {
 			return process.Command{}, err
 		}
-		header = fmt.Sprintf("import project from %s\n", path)
+		header = fmt.Sprintf("import projectConfig from %s\n", path)
 	}
 	var values []string
-	for _, value := range []any{vitestPaths{CacheFolder: temp.cacheFolder(), TestResultsFile: temp.testResultsFile(), CoverageFolder: temp.coverageFolder()}, file, coverage} {
+	for _, value := range []any{vitestPaths{CacheFolder: temp.cacheFolder(), TestResultsFile: temp.testResultsFile(), CoverageFolder: temp.coverageFolder()}, o, coverage} {
 		text, err := json.Marshal(value)
 		if err != nil {
 			return process.Command{}, err
@@ -100,7 +93,7 @@ func (v vitest) command(p project, temp tempFolder, file *mutatedFile, coverage 
 		values = append(values, string(text))
 	}
 	config := filepath.Join(string(temp), "mutants.vitest.config.mjs")
-	text := fmt.Sprintf("%sconst paths = %s\nconst mutatedFile = %s\nconst coverage = %s\n\n%s", header, values[0], values[1], values[2], vitestConfig)
+	text := fmt.Sprintf("%sconst paths = %s\nconst overlay = %s\nconst coverage = %s\n\n%s", header, values[0], values[1], values[2], vitestWrapperConfig)
 	if err := os.WriteFile(config, []byte(text), 0o600); err != nil {
 		return process.Command{}, err
 	}

@@ -13,7 +13,9 @@ import (
 
 const vitestVersion = "5.1.2"
 
-var vitestModules, vitestIstanbulModules, vitestOnlyModules string
+const jestVersion = "30.5.2"
+
+var vitestModules, vitestIstanbulModules, vitestOnlyModules, jestModules string
 
 func TestMain(m *testing.M) {
 	var err error
@@ -24,11 +26,21 @@ func TestMain(m *testing.M) {
 	if err == nil {
 		vitestOnlyModules, err = nodeModules("vitest@" + vitestVersion)
 	}
+	if err == nil {
+		jestModules, err = nodeModules("jest@"+jestVersion, "ts-jest@29.4.15", "typescript@5.9.3", "@types/jest@30.0.0", "@types/node@24.19.4")
+	}
+	var counters string
+	if err == nil {
+		counters, err = os.MkdirTemp("", "mutants-test-counter-")
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	os.Exit(m.Run())
+	os.Setenv("MUTANTS_TEST_COUNTER", filepath.Join(counters, "runs"))
+	code := m.Run()
+	os.RemoveAll(counters)
+	os.Exit(code)
 }
 
 // nodeModules installs the packages one time in the cache of the user, so that a later run of the tests needs no

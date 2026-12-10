@@ -13,10 +13,10 @@
 
 # The files that get no mutant, as globs from the root of the repository.
 # The Python support files of the adapter have no Python project with pytest tests in this repository,
-# and the JavaScript support files of the TypeScript adapter have no project with vitest tests.
+# and the JavaScript support files of the TypeScript adapter have no project with vitest or jest tests.
 # The end-to-end tests are TypeScript tests of the binary, not code that a test checks.
 # The regression test is a test program, and each run of its tests takes minutes.
-exclude: ["internal/language/python/*.py", "internal/language/typescript/*.mjs", "e2e/**", "cmd/regression/**"]
+exclude: ["internal/language/python/*.py", "internal/language/typescript/*.mjs", "internal/language/typescript/*.cjs", "e2e/**", "cmd/regression/**"]
 
 # Also find the changed statements that no test of a changed caller runs.
 # caller_gaps: false

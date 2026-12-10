@@ -64,7 +64,8 @@ func (a *adapter) TestFile(file string) bool {
 		slices.Contains(folders, "__tests__") || slices.Contains(folders, "__mocks__")
 }
 
-// vitest and jest strip the types with no check, so a mutant with a type error runs and is never NOT VIABLE.
+// vitest and babel-jest strip the types with no check, so a mutant with a type error runs, and ts-jest makes it NOT
+// VIABLE.
 func (a *adapter) Keep(candidate operator.Edit) bool {
 	if candidate.Replacement == candidate.Original {
 		return false

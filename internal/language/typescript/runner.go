@@ -53,7 +53,7 @@ func (r *runner) Run(ctx context.Context, m mutant.Mutant) (mutant.Verdict, erro
 		return mutant.Verdict{}, err
 	}
 
-	test, err := project.framework.mutantCommand(project, temp, mutatedFile{OriginalPath: original, MutatedPath: mutated})
+	test, err := project.framework.mutantCommand(project, temp, overlay{OriginalPath: original, MutatedPath: mutated})
 	if err != nil {
 		return mutant.Verdict{}, err
 	}
@@ -73,16 +73,17 @@ func (r *runner) Run(ctx context.Context, m mutant.Mutant) (mutant.Verdict, erro
 }
 
 func (r *runner) verdict(p project, tested process.Exit, limit time.Duration, temp tempFolder) mutant.Verdict {
+	tail := withoutColor(tested.Tail)
 	switch {
 	case tested.TimedOut:
 		return mutant.Verdict{Status: mutant.TimedOut, Detail: fmt.Sprintf("the tests ran past %s", limit)}
 	case tested.Signaled:
-		return mutant.Verdict{Status: mutant.InfraError, Detail: "a signal stopped the tests:\n" + strings.TrimSpace(tested.Tail)}
+		return mutant.Verdict{Status: mutant.InfraError, Detail: "a signal stopped the tests:\n" + strings.TrimSpace(tail)}
 	}
 	results, err := readTestResults(temp.testResultsFile())
 	switch {
 	case err != nil:
-		return mutant.Verdict{Status: mutant.InfraError, Detail: fmt.Sprintf("%s exited with code %d and wrote no test results:\n%s", p.framework.name(), tested.Code, strings.TrimSpace(tested.Tail))}
+		return mutant.Verdict{Status: mutant.InfraError, Detail: fmt.Sprintf("%s exited with code %d and wrote no test results:\n%s", p.framework.name(), tested.Code, strings.TrimSpace(tail))}
 	// vitest exits with code 1 and still writes success when an error happens outside of each test
 	case tested.Code == 0:
 		return mutant.Verdict{Status: mutant.Lived}
@@ -92,7 +93,7 @@ func (r *runner) verdict(p project, tested process.Exit, limit time.Duration, te
 	}
 	file, test := results.failure()
 	if file == "" {
-		return mutant.Verdict{Status: mutant.Killed, Detail: strings.TrimSpace(fmt.Sprintf("%s exited with code %d: %s", p.framework.name(), tested.Code, errorLine.FindString(tested.Tail)))}
+		return mutant.Verdict{Status: mutant.Killed, Detail: strings.TrimSpace(fmt.Sprintf("%s exited with code %d: %s", p.framework.name(), tested.Code, errorLine.FindString(tail)))}
 	}
 	testFile := p.pathOf(file)
 	return mutant.Verdict{Status: mutant.Killed, Detail: testFile + " > " + test, TestFile: testFile}
