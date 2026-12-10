@@ -32,7 +32,7 @@ type vitestPaths struct {
 
 type vitestCoverage struct {
 	Provider string   `json:"provider"`
-	Include  []string `json:"include"`
+	Changed  []string `json:"changed"`
 }
 
 type vitest struct{}
@@ -45,12 +45,12 @@ func (v vitest) configured(folder string) bool {
 	return v.find(folder, vitestConfigs) != ""
 }
 
-func (v vitest) coverageCommand(p project, temp tempFolder, include []string) (process.Command, error) {
+func (v vitest) coverageCommand(p project, temp tempFolder, changed []string) (process.Command, error) {
 	provider := v.coverageProvider(p)
 	if provider == "" {
 		return process.Command{}, fmt.Errorf("the vitest project in %s has no @vitest/coverage-v8 or @vitest/coverage-istanbul: add one to its devDependencies", p.path)
 	}
-	return v.command(p, temp, nil, &vitestCoverage{Provider: provider, Include: include})
+	return v.command(p, temp, nil, &vitestCoverage{Provider: provider, Changed: changed})
 }
 
 func (v vitest) mutantCommand(p project, temp tempFolder, o overlay) (process.Command, error) {

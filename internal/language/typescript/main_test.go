@@ -33,6 +33,11 @@ func TestMain(m *testing.M) {
 	if err == nil {
 		counters, err = os.MkdirTemp("", "mutants-test-counter-")
 	}
+	// A mutant of the adapter can make a run write files at relative paths. Under mutants, the tests of a mutant run
+	// in the folder of this package, so the tests work in a folder of their own, away from its source.
+	if err == nil {
+		err = os.Chdir(counters)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

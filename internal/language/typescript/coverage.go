@@ -1,37 +1,30 @@
 package typescript
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/hpcsc/mutants/internal/language"
 	"github.com/hpcsc/mutants/internal/mutant"
+	"github.com/hpcsc/mutants/internal/process"
 	"golang.org/x/sync/errgroup"
 )
-
-var globCharacter = regexp.MustCompile(`[\[\]{}()*?!+@]`)
 
 type coverage struct {
 	settings Settings
 	projects *projects
 	mutex    sync.Mutex
 	runs     map[string]*coverageRun
-}
-
-type coverageRun struct {
-	once     sync.Once
-	project  project
-	changed  []string
-	noTests  bool
-	covered  map[string]coveredFile
-	duration time.Duration
-	err      error
 }
 
 func newCoverage(settings Settings, projects *projects) *coverage {
@@ -69,6 +62,7 @@ func (c *coverage) uncovered(ctx context.Context, mutants []mutant.Mutant) (map[
 	}
 
 	uncovered := map[mutant.ID]string{}
+	sources := map[string][]byte{}
 	for _, m := range mutants {
 		project, found := c.projects.of(m.File)
 		switch {
@@ -83,20 +77,25 @@ func (c *coverage) uncovered(ctx context.Context, mutants []mutant.Mutant) (map[
 		if err := run.measureOnce(ctx); err != nil {
 			return nil, err
 		}
-		file := run.covered[m.File]
-		switch {
-		case run.noTests:
-			uncovered[m.ID] = fmt.Sprintf("the %s project in %s has no tests", project.framework.name(), project.path)
-		case !file.ran():
-			uncovered[m.ID] = fmt.Sprintf("no test runs the code of %s", m.File)
-		case !file.covers(m.Line, m.Column):
-			uncovered[m.ID] = ""
+		source, found := sources[m.File]
+		if !found {
+			read, err := os.ReadFile(filepath.Join(c.projects.root, m.File))
+			if err != nil {
+				return nil, err
+			}
+			source, sources[m.File] = read, read
+		}
+		// The runner gives INFRA ERROR to a mutant whose file changed after the scan.
+		if m.End > len(source) || string(source[m.Start:m.End]) != m.Original {
+			continue
+		}
+		if detail, notCovered := run.notCovered(m.File, m.Line, utf16Column(source, m.Start)); notCovered {
+			uncovered[m.ID] = detail
 		}
 	}
 	return uncovered, nil
 }
 
-// runOf gives the run of the project, and makes one that measures the changed files when the project has none.
 func (c *coverage) runOf(project project, changed []string) *coverageRun {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
@@ -108,12 +107,22 @@ func (c *coverage) runOf(project project, changed []string) *coverageRun {
 	return run
 }
 
-// measured gives the run of the project that uncovered made, and false when it made none.
 func (c *coverage) measured(project project) (*coverageRun, bool) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	run, found := c.runs[project.folder]
 	return run, found
+}
+
+type coverageRun struct {
+	once       sync.Once
+	project    project
+	changed    []string
+	noTests    bool
+	covered    map[string]coveredFile
+	unmeasured map[string]bool
+	duration   time.Duration
+	err        error
 }
 
 func (r *coverageRun) measureOnce(ctx context.Context) error {
@@ -131,11 +140,11 @@ func (r *coverageRun) measure(ctx context.Context) error {
 		return err
 	}
 	defer temp.remove()
-	var include []string
+	var changed []string
 	for _, file := range r.changed {
-		include = append(include, globCharacter.ReplaceAllString(r.project.fromFolder(file), `\$0`))
+		changed = append(changed, r.project.realPathOf(file))
 	}
-	test, err := r.project.framework.coverageCommand(r.project, temp, include)
+	test, err := r.project.framework.coverageCommand(r.project, temp, changed)
 	if err != nil {
 		return err
 	}
@@ -167,5 +176,57 @@ func (r *coverageRun) measure(ctx context.Context) error {
 	for file, measured := range covered {
 		r.covered[r.project.pathOf(file)] = measured
 	}
+	unmeasured, err := readUnmeasured(temp.unmeasuredFile())
+	if err != nil {
+		return fmt.Errorf("read the coverage of the %s project in %s: %w", name, projectPath, err)
+	}
+	r.unmeasured = map[string]bool{}
+	for _, file := range unmeasured {
+		r.unmeasured[r.project.pathOf(file)] = true
+	}
 	return nil
+}
+
+// notCovered gives the detail of NOT COVERED for a mutant at the line and the column of the file, and false when the
+// coverage does not show that no test runs the mutant.
+func (r *coverageRun) notCovered(file string, line, column int) (string, bool) {
+	covered := r.covered[file]
+	switch {
+	case r.noTests:
+		return fmt.Sprintf("the %s project in %s has no tests", r.project.framework.name(), r.project.path), true
+	case r.unmeasured[file]:
+		// jest measures no file outside its rootDir, so each mutant of such a file runs.
+	case !covered.ran():
+		return fmt.Sprintf("no test runs the code of %s", file), true
+	case !covered.covers(line, column):
+		return "", true
+	}
+	return "", false
+}
+
+func (r *coverageRun) testLimit() time.Duration {
+	return process.TestLimit(r.duration)
+}
+
+// readUnmeasured reads the real paths of the changed files that the wrapper config names as outside the coverage. Only
+// the wrapper config of jest writes the file, so no file names no file.
+func readUnmeasured(path string) ([]string, error) {
+	content, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	if err := json.Unmarshal(content, &files); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+// utf16Column gives the 1-based column of the byte offset in its line, in the UTF-16 code units that istanbul counts.
+func utf16Column(source []byte, offset int) int {
+	line := source[bytes.LastIndexByte(source[:offset], '\n')+1 : offset]
+	return len(utf16.Encode([]rune(string(line)))) + 1
 }

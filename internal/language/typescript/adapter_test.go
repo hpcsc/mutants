@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hpcsc/mutants/internal/diff"
 	"github.com/hpcsc/mutants/internal/language"
@@ -263,11 +264,10 @@ func fakeFramework(t *testing.T, root, folder, name, modules, after string) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, folder, "node_modules/.bin", name), []byte(script), 0o755))
 }
 
-// geometrySource puts statements on one line, a statement on two lines, and code that no statement holds, for the
-// test of geometryTest.
-const geometrySource = `export function pick(a: boolean): number { if (a) { return 1 } return 2 }
-
-export function long(a: boolean): number {
+// geometrySource puts statements on one line, a statement on two lines, and a parameter that only its function holds,
+// for the test of geometryTest. The last function runs, so that the parameter gets NOT COVERED only when the block of
+// a function starts at its name.
+const geometrySource = `export function long(a: boolean): number {
   const total =
     a ? 3 : 4
   return total
@@ -285,6 +285,8 @@ export function never(): number {
   return 7 +
     8
 }
+
+export function pick(a: boolean): number { if (a) { return 1 } return 2 }
 `
 
 const hooksSource = "export function size(): number {\n  return 4\n}\n\nexport function reset(): void {}\n"
@@ -322,10 +324,8 @@ func TestAdapter(t *testing.T) {
 				adapter.Keep(editOf(t, root, "a.js", "CONDITIONALS_BOUNDARY/lt", "a < 1", "a <= 1")),
 			})
 		})
-	})
 
-	t.Run("keep types", func(t *testing.T) {
-		t.Run("keeps the RETURN_EMPTY value that fits the declared return type, also the T of the Promise of an async function", func(t *testing.T) {
+		t.Run("keeps the RETURN_EMPTY value that fits the declared return type, also the T of the Promise of an async function or an async method", func(t *testing.T) {
 			source := "function count(): number {\n  return n\n}\nfunction label(): string {\n  return s\n}\nfunction ok(): boolean {\n  return b\n}\n" +
 				"function items(): number[] {\n  return xs\n}\nfunction names(): ReadonlyArray<string> {\n  return ys\n}\n" +
 				"function table(): Record<string, number> {\n  return d\n}\nfunction maybe(): number | undefined {\n  return m\n}\n" +
@@ -337,13 +337,14 @@ func TestAdapter(t *testing.T) {
 				"function first(): undefined | number {\n  return f\n}\nfunction tight(): number|null {\n  return ti\n}\n" +
 				"function leading():\n  | number {\n  return le\n}\nfunction factory(): () => number | undefined {\n  return fa\n}\n" +
 				"function hook(): (() => void) | undefined {\n  return h\n}\nfunction limits(): Record<string, number | null> {\n  return li\n}\n" +
-				"async function pending() {\n  return q\n}\nfunction optional(): Array<number> | undefined {\n  return o\n}\n"
+				"async function pending() {\n  return q\n}\nfunction optional(): Array<number> | undefined {\n  return o\n}\n" +
+				"class Shop {\n  async amount(): Promise<number> {\n    return am\n  }\n  public async ready(): Promise<boolean> {\n    return ar\n  }\n}\n"
 			root := newProject(t, map[string]string{"a.ts": source})
 			adapter := newAdapter(root)
 			kept := map[string]string{}
 			for _, original := range []string{
 				"n", "s", "b", "xs", "ys", "d", "m", "nl", "c", "p", "t", "it", "pr", "u",
-				"l", "g", "x", "e", "f", "ti", "le", "fa", "h", "li", "q", "o",
+				"l", "g", "x", "e", "f", "ti", "le", "fa", "h", "li", "q", "o", "am", "ar",
 			} {
 				for _, empty := range []string{"undefined", "null", "0", `""`, "false", "[]", "{}"} {
 					if adapter.Keep(editIn(t, root, "a.ts", "RETURN_EMPTY/x", "return "+original+"\n", original, empty)) {
@@ -355,6 +356,7 @@ func TestAdapter(t *testing.T) {
 			require.Equal(t, map[string]string{
 				"n": "0", "s": `""`, "b": "false", "xs": "[]", "ys": "[]", "d": "{}", "m": "undefined", "nl": "null", "t": "0", "it": "[]", "u": "undefined",
 				"l": "[]", "g": "[]", "x": "[]", "f": "undefined", "ti": "null", "le": "0", "h": "undefined", "li": "{}", "o": "undefined",
+				"am": "0", "ar": "false",
 			}, kept)
 		})
 
@@ -439,14 +441,14 @@ func TestAdapter(t *testing.T) {
 			})
 		})
 
-		t.Run("keeps an INVERT_LOGICAL and an EXPRESSION_REMOVE in a TypeScript file only where the value is a condition, and each one in a JavaScript file", func(t *testing.T) {
-			source := "export function f(a, b, c, d, e, h) {\n  if (a && b) {\n    g()\n  }\n  while (!(c || d)) {\n    g()\n  }\n" +
+		t.Run("keeps an INVERT_LOGICAL and an EXPRESSION_REMOVE in a TypeScript file only where the value is a condition, also inside another && or || of a condition, and each one in a JavaScript file", func(t *testing.T) {
+			source := "export function f(a, b, c, d, e, h) {\n  if (a && b) {\n    g()\n  }\n  while (!(c || d)) {\n    g()\n  }\n  if (d && e || h) {\n    g()\n  }\n" +
 				"  const both = e > 1 && h < 2\n  const label = h || \"none\"\n  return a ? (b && c) : d\n}\n"
 			root := newProject(t, map[string]string{"a.ts": source, "a.js": source})
 			adapter := newAdapter(root)
 			var kept []string
 			for _, file := range []string{"a.ts", "a.js"} {
-				for _, logical := range []string{"a && b", "c || d", "e > 1 && h < 2", "h || \"none\"", "b && c"} {
+				for _, logical := range []string{"a && b", "c || d", "d && e", "e > 1 && h < 2", "h || \"none\"", "b && c"} {
 					inverted := strings.NewReplacer("&&", "||", "||", "&&").Replace(logical)
 					if adapter.Keep(editOf(t, root, file, "INVERT_LOGICAL/x", logical, inverted)) {
 						kept = append(kept, file+" "+logical)
@@ -455,36 +457,48 @@ func TestAdapter(t *testing.T) {
 			}
 
 			require.Equal(t, []string{
-				"a.ts a && b", "a.ts c || d", "a.ts e > 1 && h < 2",
-				"a.js a && b", "a.js c || d", "a.js e > 1 && h < 2", "a.js h || \"none\"", "a.js b && c",
+				"a.ts a && b", "a.ts c || d", "a.ts d && e", "a.ts e > 1 && h < 2",
+				"a.js a && b", "a.js c || d", "a.js d && e", "a.js e > 1 && h < 2", "a.js h || \"none\"", "a.js b && c",
 			}, kept)
 			require.Equal(t, []bool{true, false}, []bool{
 				adapter.Keep(editOf(t, root, "a.ts", "EXPRESSION_REMOVE/and-right", "a && b", "a && true")),
 				adapter.Keep(editOf(t, root, "a.ts", "EXPRESSION_REMOVE/or-right", "h || \"none\"", "h || false")),
 			})
 		})
-		t.Run("keeps a BRANCH_IF, a BRANCH_ELSE and a BRANCH_CASE in a TypeScript file only when the function still ends with a return without it, or can return undefined", func(t *testing.T) {
+		t.Run("keeps a BRANCH_IF, a BRANCH_ELSE and a BRANCH_CASE in a TypeScript file only when the function does not end with the branch, also in a braced case, a nested if, an else-if chain or with a comment after the return, or the branch does not end with a return or a throw, or the function can return undefined", func(t *testing.T) {
 			source := "function rank(p: number): number {\n  switch (p) {\n    case 0:\n      g()\n      return -1\n    default:\n      return p\n  }\n}\n" +
 				"function pick(a: boolean): number {\n  if (a) {\n    return 1\n  } else {\n    throw new Error('none')\n  }\n}\n" +
 				"function early(a: boolean): number {\n  if (a) {\n    return 3\n  }\n  return 4\n}\n" +
-				"function maybe(a: boolean): number | undefined {\n  if (a) {\n    return 5\n  } else {\n    return 6\n  }\n}\n"
-			root := newProject(t, map[string]string{"a.ts": source, "a.js": strings.NewReplacer(": number | undefined", "", ": number", "", ": boolean", "").Replace(source)})
+				"function maybe(a: boolean): number | undefined {\n  if (a) {\n    return 5\n  } else {\n    return 6\n  }\n}\n" +
+				"function braced(k: string): number {\n  switch (k) {\n    case 'a': {\n      return 7\n    }\n    default:\n      return 8\n  }\n}\n" +
+				"function nested(a: boolean, b: boolean): number {\n  if (a) {\n    if (b) {\n      return 9\n    } else {\n      return 10\n    }\n  } else {\n    return 11\n  }\n}\n" +
+				"function chain(a: boolean, b: boolean): number {\n  if (a) {\n    return 12\n  } else if (b) {\n    return 13\n  } else {\n    return 14\n  }\n}\n" +
+				"function step(p: number): number {\n  switch (p) {\n    case 0:\n      return 15\n  }\n  if (p > 1) {\n    j()\n  } else {\n    return 16\n  }\n  return p\n}\n" +
+				"function log(a: boolean) {\n  g()\n  if (a) {\n    h()\n  }\n}\n" +
+				"function noted(a: boolean): number {\n  if (a) {\n    return 17\n  } else {\n    return 18\n    // the last\n  }\n}\n"
+			root := newProject(t, map[string]string{"a.ts": source, "a.js": strings.NewReplacer(": number | undefined", "", ": number", "", ": boolean", "", ": string", "").Replace(source)})
 			adapter := newAdapter(root)
 			var kept []string
 			for _, file := range []string{"a.ts", "a.js"} {
 				for _, branch := range []struct{ rule, original string }{
 					{"BRANCH_CASE/case", "g()\n      return -1"}, {"BRANCH_CASE/default", "return p"}, {"BRANCH_IF", "return 1"},
 					{"BRANCH_ELSE", "throw new Error('none')"}, {"BRANCH_IF", "return 3"}, {"BRANCH_IF", "return 5"}, {"BRANCH_ELSE", "return 6"},
+					{"BRANCH_CASE/case", "{\n      return 7\n    }"}, {"BRANCH_IF", "return 9"}, {"BRANCH_ELSE", "return 10"},
+					{"BRANCH_IF", "return 13"}, {"BRANCH_ELSE", "return 14"}, {"BRANCH_CASE/case", "return 15"}, {"BRANCH_IF", "j()"},
+					{"BRANCH_ELSE", "return 16"}, {"BRANCH_IF", "h()"}, {"BRANCH_IF", "if (b) {\n      return 9\n    } else {\n      return 10\n    }"},
+					{"BRANCH_ELSE", "return 18\n    // the last"},
 				} {
 					if adapter.Keep(editOf(t, root, file, branch.rule, branch.original, "")) {
-						kept = append(kept, file+" "+strings.ReplaceAll(branch.original, "\n      ", " "))
+						kept = append(kept, file+" "+strings.Join(strings.Fields(branch.original), " "))
 					}
 				}
 			}
 
 			require.Equal(t, []string{
-				"a.ts return 3", "a.ts return 5", "a.ts return 6",
+				"a.ts return 3", "a.ts return 5", "a.ts return 6", "a.ts return 15", "a.ts j()", "a.ts return 16", "a.ts h()",
 				"a.js g() return -1", "a.js return p", "a.js return 1", "a.js throw new Error('none')", "a.js return 3", "a.js return 5", "a.js return 6",
+				"a.js { return 7 }", "a.js return 9", "a.js return 10", "a.js return 13", "a.js return 14", "a.js return 15", "a.js j()",
+				"a.js return 16", "a.js h()", "a.js if (b) { return 9 } else { return 10 }", "a.js return 18 // the last",
 			}, kept)
 		})
 	})
@@ -588,6 +602,174 @@ let compute = function () {
 	})
 
 	t.Run("uncovered", func(t *testing.T) {
+		t.Run("a mutant after characters outside the Basic Multilingual Plane on its line is decided by the statement that holds it", func(t *testing.T) {
+			parallel(t)
+			sizeTest := "import { expect, test } from 'vitest'\nimport { size } from '../src/size'\n\ntest('size', () => {\n  expect(size(true)).toBe(1)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{
+				"src/size.ts":       "export function size(on: boolean): number { const t = \"😀😀😀😀😀😀😀😀😀😀😀😀\"; if (on) { return 1 } return t.length }\n",
+				"test/size.test.ts": sizeTest,
+			})
+			never := mutantOf(t, root, "shop/src/size.ts", "t.length", "t.length + 1")
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantOf(t, root, "shop/src/size.ts", "return 1", "return 2"), never}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{never.ID: ""}, uncovered)
+		})
+
+		t.Run("a jest project whose tests leave a timer open gets its coverage and the verdicts of its mutants", func(t *testing.T) {
+			parallel(t)
+			timerTest := "import { discount } from '../src/discount'\n\ntest('gives 10 from 100', () => {\n  setInterval(() => {}, 1000)\n  expect(discount(150)).toBe(10)\n})\n"
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{"test/discount.test.ts": timerTest})
+			adapter := newAdapter(root)
+			m := mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11")
+			ended, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+
+			uncovered, err := adapter.Uncovered(ended, []mutant.Mutant{m}, diff.Lines{})
+			require.NoError(t, err)
+			verdict, err := adapter.Runner().Run(ended, m)
+			require.NoError(t, err)
+
+			require.Empty(t, uncovered)
+			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/discount.test.ts > gives 10 from 100", TestFile: "shop/test/discount.test.ts"}, verdict)
+		})
+
+		t.Run("a coverage run that writes no coverage, a coverage that is not JSON, or a list of unmeasured files that cannot be read, returns an error that names the project", func(t *testing.T) {
+			parallel(t)
+			results := `{"testResults":[{"name":"t","status":"passed","assertionResults":[{"fullName":"t","status":"passed"}]}]}`
+			coverageFile := `mkdir -p "$coverage" && printf '{}' > "$coverage/coverage-final.json"`
+			root := newProject(t, nil)
+			for folder, coverage := range map[string]string{
+				"missing":    ":",
+				"broken":     `mkdir -p "$coverage" && printf 'not json' > "$coverage/coverage-final.json"`,
+				"unreadable": coverageFile + ` && printf 'not json' > "$(dirname "$coverage")/unmeasured.json"`,
+				"folder":     coverageFile + ` && mkdir "$(dirname "$coverage")/unmeasured.json"`,
+			} {
+				jestProject(t, root, folder, nil)
+				script := "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --config) coverage=\"$(dirname \"$2\")/coverage\" ;;\n" +
+					"    --outputFile) printf '%s' '" + results + "' > \"$2\" ;;\n  esac\n  shift\ndone\n" + coverage + "\n"
+				require.NoError(t, os.Remove(filepath.Join(root, folder, "node_modules")))
+				require.NoError(t, os.MkdirAll(filepath.Join(root, folder, "node_modules/.bin"), 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(root, folder, "node_modules/.bin/jest"), []byte(script), 0o755))
+			}
+
+			var errs []string
+			for _, folder := range []string{"missing", "broken", "unreadable", "folder"} {
+				_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn(folder+"/src/discount.ts", "discount")}, diff.Lines{})
+				require.Error(t, err)
+				errs = append(errs, strings.SplitN(err.Error(), ":", 2)[0])
+			}
+
+			require.Equal(t, []string{
+				"read the coverage of the jest project in missing", "read the coverage of the jest project in broken",
+				"read the coverage of the jest project in unreadable", "read the coverage of the jest project in folder",
+			}, errs)
+		})
+
+		t.Run("the coverage covers a changed file that the coverage config of the project leaves out, with vitest and with jest", func(t *testing.T) {
+			parallel(t)
+			root := newProject(t, nil)
+			vitestProject(t, root, "web", map[string]string{"vitest.config.ts": "export default { test: { coverage: { exclude: ['src/**'] } } }\n"})
+			jestProject(t, root, "api", map[string]string{"package.json": "{\"private\": true, \"jest\": {\"preset\": \"ts-jest\", \"coveragePathIgnorePatterns\": [\"/src/\"]}}\n"})
+			web := mutantOf(t, root, "web/src/discount.ts", "return 0", "return 1")
+			api := mutantOf(t, root, "api/src/discount.ts", "return 0", "return 1")
+			mutants := []mutant.Mutant{web, mutantOf(t, root, "web/src/discount.ts", "return 10", "return 11"), api, mutantOf(t, root, "api/src/discount.ts", "return 10", "return 11")}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{web.ID: "", api.ID: ""}, uncovered)
+		})
+
+		t.Run("a mutant of a file that is gone returns the error of its read", func(t *testing.T) {
+			parallel(t)
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/gone.ts", "gone")}, diff.Lines{})
+
+			require.True(t, errors.Is(err, fs.ErrNotExist), "%v", err)
+		})
+
+		t.Run("runs the coverage also when the settings give no workers", func(t *testing.T) {
+			parallel(t)
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			skipped := mutantOf(t, root, "shop/src/discount.ts", "return 0", "return 1")
+
+			uncovered, err := typescript.New(root, typescript.Settings{}).Uncovered(context.Background(), []mutant.Mutant{skipped}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{skipped.ID: ""}, uncovered)
+		})
+
+		t.Run("a temp folder that cannot be made returns its error, and the run writes no file into the project or into the working folder", func(t *testing.T) {
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", nil)
+			before := filesOf(t, root)
+			working := t.TempDir()
+			t.Chdir(working)
+			t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+
+			_, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{mutantIn("shop/src/discount.ts", "discount")}, diff.Lines{})
+
+			require.True(t, errors.Is(err, fs.ErrNotExist), "%v", err)
+			require.Equal(t, before, filesOf(t, root))
+			require.Equal(t, map[string]string{working: filesOf(t, working)[working]}, filesOf(t, working))
+		})
+
+		t.Run("a mutant of a file that gets shorter or changes its text during the coverage run gets no NOT COVERED, and INFRA ERROR from the run", func(t *testing.T) {
+			parallel(t)
+			results := `{"testResults":[{"name":"t","status":"passed","assertionResults":[{"fullName":"t","status":"passed"}]}]}`
+			long := strings.Repeat("// a comment that makes the file longer than the 512 bytes that a read takes at least\n", 8) + discountSource
+			root := newProject(t, nil)
+			var mutants []mutant.Mutant
+			for folder, after := range map[string]string{"cut": "export {}\n", "edited": strings.Replace(long, "return 0", "return 9", 1)} {
+				jestProject(t, root, folder, map[string]string{"src/discount.ts": long})
+				changed := filepath.Join(t.TempDir(), "discount.ts")
+				require.NoError(t, os.WriteFile(changed, []byte(after), 0o644))
+				script := "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --config) coverage=\"$(dirname \"$2\")/coverage\" ;;\n" +
+					"    --outputFile) printf '%s' '" + results + "' > \"$2\" ;;\n  esac\n  shift\ndone\n" +
+					"mkdir -p \"$coverage\" && printf '{}' > \"$coverage/coverage-final.json\"\ncp '" + changed + "' '" + filepath.Join(root, folder, "src/discount.ts") + "'\n"
+				require.NoError(t, os.Remove(filepath.Join(root, folder, "node_modules")))
+				require.NoError(t, os.MkdirAll(filepath.Join(root, folder, "node_modules/.bin"), 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(root, folder, "node_modules/.bin/jest"), []byte(script), 0o755))
+				mutants = append(mutants, mutantOf(t, root, folder+"/src/discount.ts", "return 0", "return 1"))
+			}
+			adapter := newAdapter(root)
+
+			uncovered, err := adapter.Uncovered(context.Background(), mutants, diff.Lines{})
+			require.NoError(t, err)
+			var statuses []mutant.Status
+			for _, m := range mutants {
+				verdict, err := adapter.Runner().Run(context.Background(), m)
+				require.NoError(t, err)
+				statuses = append(statuses, verdict.Status)
+			}
+
+			require.Empty(t, uncovered)
+			require.Equal(t, []mutant.Status{mutant.InfraError, mutant.InfraError}, statuses)
+		})
+
+		t.Run("a mutant at the last byte of a file with no line end is decided by the coverage", func(t *testing.T) {
+			parallel(t)
+			usedTest := "import { expect, test } from 'vitest'\nimport { used } from '../src/tail'\n\ntest('used', () => {\n  expect(used()).toBe(1)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{
+				"src/tail.ts":       "export function used(): number {\n  return 1\n}\n\nexport const unused = (): number => 2",
+				"test/tail.test.ts": usedTest,
+			})
+			last := mutantOf(t, root, "shop/src/tail.ts", "2", "3")
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{last}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{last.ID: ""}, uncovered)
+		})
+
 		t.Run("runs the tests of each vitest project one time for all its mutants, in the folder of the project", func(t *testing.T) {
 			parallel(t)
 			root := newProject(t, nil)
@@ -820,7 +1002,7 @@ let compute = function () {
 			}, uncovered)
 		})
 
-		t.Run("decides by the innermost statement that holds the start of a mutant, and runs a mutant that no statement holds, with each provider", func(t *testing.T) {
+		t.Run("decides by the innermost statement that holds the start of a mutant, and by its function when no statement holds it, with each provider", func(t *testing.T) {
 			for _, provider := range []struct{ name, modules string }{{"v8", vitestModules}, {"istanbul", vitestIstanbulModules}} {
 				t.Run(provider.name, func(t *testing.T) {
 					parallel(t)
@@ -845,7 +1027,7 @@ let compute = function () {
 
 					require.NoError(t, err)
 					require.Equal(t, map[mutant.ID]string{
-						second.ID: "", callback.ID: "", callbackEnd.ID: "", neverStart.ID: "", neverEnd.ID: "", size.ID: "",
+						second.ID: "", callback.ID: "", callbackEnd.ID: "", parameter.ID: "", neverStart.ID: "", neverEnd.ID: "", size.ID: "",
 					}, uncovered)
 				})
 			}
@@ -1046,6 +1228,180 @@ let compute = function () {
 			require.NoError(t, err)
 			require.Equal(t, before, filesOf(t, root))
 		})
+
+		t.Run("a mutant of a jest project in a statement that no test runs is NOT COVERED, and a mutant in a statement that a test runs is not, also in a file with glob characters in its name", func(t *testing.T) {
+			parallel(t)
+			routeTest := "import { next } from '../src/routes/[id]'\n\ntest('next', () => {\n  expect(next(1)).toBe(2)\n})\n"
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{"src/routes/[id].ts": "export const next = (n: number) => n + 1\n", "test/route.test.ts": routeTest})
+			skipped := mutantOf(t, root, "shop/src/discount.ts", "return 0", "return 1")
+			mutants := []mutant.Mutant{
+				skipped, mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"), mutantOf(t, root, "shop/src/discount.ts", "total >= 100", "total > 100"),
+				mutantOf(t, root, "shop/src/routes/[id].ts", "n + 1", "n - 1"),
+			}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{skipped.ID: ""}, uncovered)
+		})
+
+		t.Run("a mutant of a jest project in a function that never ran is NOT COVERED, and a mutant in a function that ran is not", func(t *testing.T) {
+			parallel(t)
+			totalSource := "export function total(xs: number[]): number {\n  const twice = (n: number) => n * 2\n  const thrice = (n: number) => n * 3\n  return xs.map(thrice).length\n}\n"
+			totalTest := "import { total } from '../src/total'\n\ntest('total', () => {\n  expect(total([1])).toBe(1)\n})\n"
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{"src/total.ts": totalSource, "test/total.test.ts": totalTest})
+			never := mutantOf(t, root, "shop/src/total.ts", "n * 2", "n / 2")
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{never, mutantOf(t, root, "shop/src/total.ts", "n * 3", "n / 3")}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{never.ID: ""}, uncovered)
+		})
+
+		t.Run("each mutant of a changed file of a jest project whose code no test runs is NOT COVERED, with the file", func(t *testing.T) {
+			parallel(t)
+			totalTest := "import { total } from '../src/total'\n\ntest('total', () => {\n  expect(total([1])).toBe(1)\n})\n"
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{
+				"src/unused.ts":      "export const limit = 5\n\nexport function cap(n: number): number {\n  return Math.min(n, limit)\n}\n",
+				"src/total.ts":       "export function total(xs: number[]): number {\n  return xs.length * 1\n}\n",
+				"test/total.test.ts": totalTest,
+			})
+			mutants := []mutant.Mutant{
+				mutantOf(t, root, "shop/src/unused.ts", "5", "6"), mutantOf(t, root, "shop/src/unused.ts", "Math.min", "Math.max"),
+				mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"), mutantOf(t, root, "shop/src/total.ts", "* 1", "/ 1"),
+			}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{
+				mutants[0].ID: "no test runs the code of shop/src/unused.ts",
+				mutants[1].ID: "no test runs the code of shop/src/unused.ts",
+			}, uncovered)
+		})
+
+		t.Run("decides a mutant of a jest project by the innermost statement that holds its start, and by its function when no statement holds it", func(t *testing.T) {
+			parallel(t)
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{
+				"src/geometry.ts": geometrySource, "src/hooks.ts": hooksSource,
+				"test/geometry.test.ts": strings.Replace(geometryTest, "import { expect, test } from 'vitest'\n", "", 1),
+			})
+			second := mutantOf(t, root, "shop/src/geometry.ts", "2 }", "3 }")
+			callback := mutantOf(t, root, "shop/src/geometry.ts", "x + 5", "x - 5")
+			callbackEnd := mutantOf(t, root, "shop/src/geometry.ts", "5)", "6)")
+			parameter := mutantOf(t, root, "shop/src/geometry.ts", "6)", "7)")
+			neverStart := mutantOf(t, root, "shop/src/geometry.ts", "7 +", "8 +")
+			neverEnd := mutantOf(t, root, "shop/src/geometry.ts", "8\n", "9\n")
+			size := mutantOf(t, root, "shop/src/hooks.ts", "4", "5")
+			mutants := []mutant.Mutant{
+				mutantOf(t, root, "shop/src/geometry.ts", "return 1", "return 0"), second,
+				mutantOf(t, root, "shop/src/geometry.ts", "3 : 4", "4 : 4"), callback, callbackEnd,
+				mutantOf(t, root, "shop/src/geometry.ts", "9\n", "10\n"), parameter, neverStart, neverEnd, size,
+			}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{
+				second.ID: "", callback.ID: "", callbackEnd.ID: "", parameter.ID: "", neverStart.ID: "", neverEnd.ID: "", size.ID: "",
+			}, uncovered)
+		})
+
+		t.Run("the jest coverage takes the babel provider also when the config of the project chooses v8, so it marks the same mutants NOT COVERED", func(t *testing.T) {
+			parallel(t)
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{
+				"package.json":    "{\"private\": true, \"jest\": {\"preset\": \"ts-jest\", \"coverageProvider\": \"v8\"}}\n",
+				"src/geometry.ts": geometrySource, "src/hooks.ts": hooksSource,
+				"test/geometry.test.ts": strings.Replace(geometryTest, "import { expect, test } from 'vitest'\n", "", 1),
+			})
+			second := mutantOf(t, root, "shop/src/geometry.ts", "2 }", "3 }")
+			callback := mutantOf(t, root, "shop/src/geometry.ts", "x + 5", "x - 5")
+			callbackEnd := mutantOf(t, root, "shop/src/geometry.ts", "5)", "6)")
+			parameter := mutantOf(t, root, "shop/src/geometry.ts", "6)", "7)")
+			neverStart := mutantOf(t, root, "shop/src/geometry.ts", "7 +", "8 +")
+			neverEnd := mutantOf(t, root, "shop/src/geometry.ts", "8\n", "9\n")
+			size := mutantOf(t, root, "shop/src/hooks.ts", "4", "5")
+			mutants := []mutant.Mutant{
+				mutantOf(t, root, "shop/src/geometry.ts", "return 1", "return 0"), second,
+				mutantOf(t, root, "shop/src/geometry.ts", "3 : 4", "4 : 4"), callback, callbackEnd,
+				mutantOf(t, root, "shop/src/geometry.ts", "9\n", "10\n"), parameter, neverStart, neverEnd, size,
+			}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{
+				second.ID: "", callback.ID: "", callbackEnd.ID: "", parameter.ID: "", neverStart.ID: "", neverEnd.ID: "", size.ID: "",
+			}, uncovered)
+		})
+
+		t.Run("the jest coverage keeps the coverage folder of the project and ignores its thresholds, also when its config names that folder", func(t *testing.T) {
+			parallel(t)
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{
+				"package.json":                 "{\"private\": true, \"jest\": {\"preset\": \"ts-jest\", \"collectCoverage\": true, \"coverageDirectory\": \"<rootDir>/coverage\", \"coverageThreshold\": {\"global\": {\"lines\": 100}}}}\n",
+				"coverage/coverage-final.json": "{}\n",
+			})
+			before := filesOf(t, root)
+			skipped := mutantOf(t, root, "shop/src/discount.ts", "return 0", "return 1")
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), []mutant.Mutant{skipped, mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11")}, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{skipped.ID: ""}, uncovered)
+			require.Equal(t, before, filesOf(t, root))
+		})
+
+		t.Run("the coverage of a jest project whose config sets rootDir covers its changed files, and each mutant of each changed file outside rootDir runs", func(t *testing.T) {
+			parallel(t)
+			specTest := "import { discount } from './discount'\nimport { rate } from './rate'\nimport { fee } from '../lib/fee'\nimport { tax } from '../lib/tax'\n\ntest('discount', () => {\n  expect(discount(150)).toBe(10)\n  expect(rate()).toBe(2)\n  expect(fee()).toBe(1)\n  expect(tax()).toBe(5)\n})\n"
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{
+				"package.json":          "{\"private\": true, \"jest\": {\"preset\": \"ts-jest\", \"rootDir\": \"src\", \"testRegex\": \".*\\\\.spec\\\\.ts$\"}}\n",
+				"test/discount.test.ts": "",
+				"src/discount.spec.ts":  specTest,
+				"src/rate.ts":           "export function rate(): number {\n  return 2\n}\n\nexport function unused(): number {\n  return 3\n}\n",
+				"lib/fee.ts":            "export function fee(): number {\n  return 1\n}\n\nexport function waived(): number {\n  return 0\n}\n",
+				"lib/tax.ts":            "export function tax(): number {\n  return 5\n}\n",
+			})
+			skipped := mutantOf(t, root, "shop/src/discount.ts", "return 0", "return 1")
+			unused := mutantOf(t, root, "shop/src/rate.ts", "return 3", "return 4")
+			mutants := []mutant.Mutant{
+				skipped, mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"), unused, mutantOf(t, root, "shop/src/rate.ts", "return 2", "return 1"),
+				mutantOf(t, root, "shop/lib/fee.ts", "return 1", "return 2"), mutantOf(t, root, "shop/lib/fee.ts", "return 0", "return 1"),
+				mutantOf(t, root, "shop/lib/tax.ts", "return 5", "return 6"),
+			}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{skipped.ID: "", unused.ID: ""}, uncovered)
+		})
+
+		t.Run("the coverage of a vitest project whose config sets root covers its changed files, also one outside root", func(t *testing.T) {
+			parallel(t)
+			rootTest := "import { expect, test } from 'vitest'\nimport { discount } from './discount'\nimport { rate } from '../lib/rate'\n\ntest('discount', () => {\n  expect(discount(150)).toBe(10)\n  expect(rate()).toBe(2)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{
+				"vitest.config.ts":      "export default { root: 'src' }\n",
+				"test/discount.test.ts": "",
+				"src/discount.test.ts":  rootTest,
+				"lib/rate.ts":           "export function rate(): number {\n  return 2\n}\n\nexport function unused(): number {\n  return 3\n}\n",
+			})
+			skipped := mutantOf(t, root, "shop/src/discount.ts", "return 0", "return 1")
+			unused := mutantOf(t, root, "shop/lib/rate.ts", "return 3", "return 4")
+			mutants := []mutant.Mutant{skipped, mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"), unused, mutantOf(t, root, "shop/lib/rate.ts", "return 2", "return 1")}
+
+			uncovered, err := newAdapter(root).Uncovered(context.Background(), mutants, diff.Lines{})
+
+			require.NoError(t, err)
+			require.Equal(t, map[mutant.ID]string{skipped.ID: "", unused.ID: ""}, uncovered)
+		})
 	})
 
 	t.Run("run", func(t *testing.T) {
@@ -1058,6 +1414,41 @@ let compute = function () {
 			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/discount.ts", "return 10", "return 11"))
 
 			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/discount.test.ts > gives 10 from 100", TestFile: "shop/test/discount.test.ts"}, verdict)
+		})
+
+		t.Run("a mutant of a .mjs file and of a .cjs file of a vitest project gets the mutated source", func(t *testing.T) {
+			parallel(t)
+			moneyTest := "import { expect, test } from 'vitest'\nimport { cents } from '../src/cents.mjs'\nimport { rate } from '../src/rate.cjs'\n\ntest('money', () => {\n  expect(cents(1.5)).toBe(150)\n  expect(rate()).toBe(2)\n})\n"
+			root := newProject(t, nil)
+			vitestProject(t, root, "shop", map[string]string{
+				"src/cents.mjs":      "export function cents(amount) {\n  return Math.round(amount * 100)\n}\n",
+				"src/rate.cjs":       "function rate() {\n  return 2\n}\n\nmodule.exports = { rate }\n",
+				"test/money.test.ts": moneyTest,
+			})
+			adapter := newAdapter(root)
+
+			cents := verdictOf(t, adapter, mutantOf(t, root, "shop/src/cents.mjs", "amount * 100", "amount / 100"))
+			rate := verdictOf(t, adapter, mutantOf(t, root, "shop/src/rate.cjs", "return 2", "return 3"))
+
+			killed := mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/money.test.ts > money", TestFile: "shop/test/money.test.ts"}
+			require.Equal(t, []mutant.Verdict{killed, killed}, []mutant.Verdict{cents, rate})
+		})
+
+		t.Run("the transformer of a jest project that reads its options from transformerConfig gets its own options in a mutant run", func(t *testing.T) {
+			parallel(t)
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{
+				"package.json":          "{\"private\": true, \"devDependencies\": {\"jest\": \"" + jestVersion + "\"}, \"jest\": {\"transform\": {\"\\\\.js$\": [\"<rootDir>/factor.cjs\", {\"factor\": \"100\"}]}}}\n",
+				"factor.cjs":            "module.exports = {\n  process(source, file, options) {\n    return { code: source.replaceAll('FACTOR', options.transformerConfig.factor) }\n  },\n}\n",
+				"src/discount.ts":       "",
+				"test/discount.test.ts": "",
+				"src/cents.js":          "function cents(amount) {\n  return Math.round(amount * FACTOR)\n}\n\nfunction label(name) {\n  return 'L:' + name\n}\n\nmodule.exports = { cents, label }\n",
+				"test/cents.test.js":    "const { cents, label } = require('../src/cents')\n\ntest('cents', () => {\n  label('x')\n  expect(cents(1.5)).toBe(150)\n})\n",
+			})
+
+			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/cents.js", "'L:'", "'M:'"))
+
+			require.Equal(t, mutant.Verdict{Status: mutant.Lived}, verdict)
 		})
 
 		t.Run("a mutant that each test passes is LIVED", func(t *testing.T) {
@@ -1301,17 +1692,19 @@ test('gives 10 from 100', () => {
 			require.Contains(t, verdict.Detail, "a test failed, and passed when the tests ran again: shop/test/discount.test.ts > gives 10 from 100")
 		})
 
-		t.Run("a mutant of a jest project whose file does not compile or does not parse is NOT VIABLE with the error, also after a test file that passes, and a mutant that throws while its module loads or makes a test fail with a SyntaxError is KILLED", func(t *testing.T) {
+		t.Run("a mutant of a jest project whose file does not compile or does not parse is NOT VIABLE with the error, also in a folder with a space and after a test file that passes, and a mutant that throws while its module loads, also a SyntaxError, or makes a test fail with a SyntaxError or with the text of a TypeScript error is KILLED", func(t *testing.T) {
 			parallel(t)
 			root := newProject(t, nil)
 			jestProject(t, root, "typed", map[string]string{"tsconfig.json": "{\"compilerOptions\": {\"esModuleInterop\": true}}\n", "test/a.test.ts": jestUnrelatedTest})
-			jestProject(t, root, "plain", commonJS("{\"private\": true, \"devDependencies\": {\"jest\": \""+jestVersion+"\"}}\n"))
+			jestProject(t, root, "plain shop", commonJS("{\"private\": true, \"devDependencies\": {\"jest\": \""+jestVersion+"\"}}\n"))
 			adapter := newAdapter(root)
 
 			mistyped := verdictOf(t, adapter, mutantOf(t, root, "typed/src/discount.ts", "return 10", "return '10'"))
-			unparsed := verdictOf(t, adapter, mutantOf(t, root, "plain/src/discount.js", "total >= 100", "total >= "))
+			unparsed := verdictOf(t, adapter, mutantOf(t, root, "plain shop/src/discount.js", "total >= 100", "total >= "))
 			throwing := verdictOf(t, adapter, mutantOf(t, root, "typed/src/discount.ts", "export function discount", "throw new Error('the module broke')\nexport function discount"))
 			parsing := verdictOf(t, adapter, mutantOf(t, root, "typed/src/discount.ts", "return 10", "return JSON.parse('{')"))
+			loading := verdictOf(t, adapter, mutantOf(t, root, "typed/src/discount.ts", "export function discount", "JSON.parse('{')\nexport function discount"))
+			texting := verdictOf(t, adapter, mutantOf(t, root, "typed/src/discount.ts", "return 10", "return 'error TS2322' as any"))
 
 			require.Equal(t, mutant.NotViable, mistyped.Status)
 			require.Contains(t, mistyped.Detail, "error TS2322")
@@ -1319,6 +1712,9 @@ test('gives 10 from 100', () => {
 			require.Contains(t, unparsed.Detail, "SyntaxError")
 			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "typed/test/discount.test.ts > the module broke", TestFile: "typed/test/discount.test.ts"}, throwing)
 			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "typed/test/discount.test.ts > gives 10 from 100", TestFile: "typed/test/discount.test.ts"}, parsing)
+			require.Equal(t, []any{mutant.Killed, "typed/test/discount.test.ts"}, []any{loading.Status, loading.TestFile})
+			require.Contains(t, loading.Detail, "typed/test/discount.test.ts > SyntaxError: ")
+			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "typed/test/discount.test.ts > gives 10 from 100", TestFile: "typed/test/discount.test.ts"}, texting)
 		})
 
 		t.Run("the transformer of a jest project gets the options of its transform, so a mutant whose types ts-jest does not check runs its tests", func(t *testing.T) {
@@ -1329,6 +1725,20 @@ test('gives 10 from 100', () => {
 			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/discount.ts", "return 10", "return '10'"))
 
 			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/discount.test.ts > gives 10 from 100", TestFile: "shop/test/discount.test.ts"}, verdict)
+		})
+
+		t.Run("a mutant of a file that no transform of a jest project matches gets the mutated source", func(t *testing.T) {
+			parallel(t)
+			centsTest := "import { cents } from '../src/cents'\n\ntest('cents', () => {\n  expect(cents(1.5)).toBe(150)\n})\n"
+			root := newProject(t, nil)
+			jestProject(t, root, "shop", map[string]string{
+				"src/cents.js":       "function cents(amount) {\n  return Math.round(amount * 100)\n}\n\nmodule.exports = { cents }\n",
+				"test/cents.test.ts": centsTest,
+			})
+
+			verdict := verdictOf(t, newAdapter(root), mutantOf(t, root, "shop/src/cents.js", "amount * 100", "amount / 100"))
+
+			require.Equal(t, mutant.Verdict{Status: mutant.Killed, Detail: "shop/test/cents.test.ts > cents", TestFile: "shop/test/cents.test.ts"}, verdict)
 		})
 
 		t.Run("the mutated source takes the place of the original file in each module that imports it in a jest project, also through a re-export and a moduleNameMapper", func(t *testing.T) {

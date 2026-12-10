@@ -41,10 +41,6 @@ func readTestResults(path string) (testResults, error) {
 	return results, nil
 }
 
-func withoutColor(text string) string {
-	return colorCode.ReplaceAllString(text, "")
-}
-
 // failure gives the test file and the full name of the first failed test, or the first line of the error of the
 // first test file that did not load, and nothing when no test file failed.
 func (r testResults) failure() (string, string) {
@@ -63,4 +59,8 @@ func (r testResults) failure() (string, string) {
 		}
 	}
 	return "", ""
+}
+
+func withoutColor(text string) string {
+	return colorCode.ReplaceAllString(text, "")
 }

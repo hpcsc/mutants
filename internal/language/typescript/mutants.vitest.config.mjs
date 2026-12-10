@@ -1,6 +1,7 @@
 // mutants writes the import of the project config, the paths of the run, its overlay and its coverage above this
 // text.
 import { readFileSync, realpathSync } from 'node:fs'
+import path from 'node:path'
 
 const originalPath = overlay && realpathSync(overlay.originalPath)
 const mutatedSource = overlay && readFileSync(overlay.mutatedPath, 'utf8')
@@ -14,6 +15,14 @@ const mutantPlugin = {
       return mutatedSource
     }
   },
+}
+
+function globOf(root, realFile) {
+  return path
+    .relative(realpathSync(root), realFile)
+    .split(path.sep)
+    .join('/')
+    .replace(/[\[\]{}()*?!+@]/g, '\\$&')
 }
 
 export default async (env) => {
@@ -43,8 +52,9 @@ export default async (env) => {
             provider: coverage.provider,
             reporter: ['json'],
             reportsDirectory: paths.coverageFolder,
-            include: coverage.include,
+            include: coverage.changed.map((file) => globOf(path.resolve(test.root || config.root || ''), file)),
             exclude: [],
+            allowExternal: true,
             thresholds: {},
           }
         : { ...test.coverage, enabled: false },

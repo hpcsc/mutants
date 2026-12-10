@@ -23,16 +23,21 @@ var (
 // compile.
 var typescriptError = regexp.MustCompile(`error TS\d+`)
 
+// parseError is a SyntaxError of babel, which names the absolute path of the file that it cannot parse and the place.
+// A SyntaxError that the code throws while its module loads, such as one of JSON.parse, has neither.
+var parseError = regexp.MustCompile(`SyntaxError: (/|[A-Za-z]:\\).*?: .+ \(\d+:\d+\)`)
+
 var jestConfigs = []string{"jest.config.js", "jest.config.ts", "jest.config.mjs", "jest.config.cjs", "jest.config.mts", "jest.config.cts", "jest.config.json"}
 
 type jestPaths struct {
 	CacheFolder    string `json:"cacheFolder"`
 	CoverageFolder string `json:"coverageFolder"`
+	UnmeasuredFile string `json:"unmeasuredFile"`
 	Transformer    string `json:"transformer"`
 }
 
 type jestCoverage struct {
-	Include []string `json:"include"`
+	Changed []string `json:"changed"`
 }
 
 type jest struct{}
@@ -54,8 +59,8 @@ func (j jest) configured(folder string) bool {
 	return found
 }
 
-func (j jest) coverageCommand(p project, temp tempFolder, include []string) (process.Command, error) {
-	return j.command(p, temp, nil, &jestCoverage{Include: include})
+func (j jest) coverageCommand(p project, temp tempFolder, changed []string) (process.Command, error) {
+	return j.command(p, temp, nil, &jestCoverage{Changed: changed})
 }
 
 func (j jest) mutantCommand(p project, temp tempFolder, o overlay) (process.Command, error) {
@@ -65,7 +70,7 @@ func (j jest) mutantCommand(p project, temp tempFolder, o overlay) (process.Comm
 // notViable gives the error of a test file that did not load because the mutated file does not compile.
 func (j jest) notViable(results testResults) (string, bool) {
 	for _, file := range results.TestResults {
-		if strings.Contains(file.Message, jestSuiteFailure) && (typescriptError.MatchString(file.Message) || strings.Contains(file.Message, "SyntaxError")) {
+		if strings.Contains(file.Message, jestSuiteFailure) && (typescriptError.MatchString(file.Message) || parseError.MatchString(file.Message)) {
 			return strings.TrimSpace(file.Message), true
 		}
 	}
@@ -73,7 +78,7 @@ func (j jest) notViable(results testResults) (string, bool) {
 }
 
 func (j jest) command(p project, temp tempFolder, o *overlay, coverage *jestCoverage) (process.Command, error) {
-	paths := jestPaths{CacheFolder: temp.cacheFolder(), CoverageFolder: temp.coverageFolder()}
+	paths := jestPaths{CacheFolder: temp.cacheFolder(), CoverageFolder: temp.coverageFolder(), UnmeasuredFile: temp.unmeasuredFile()}
 	if o != nil {
 		paths.Transformer = filepath.Join(string(temp), "mutants_transformer.cjs")
 		if err := os.WriteFile(paths.Transformer, []byte(jestTransformer), 0o600); err != nil {
@@ -95,7 +100,7 @@ func (j jest) command(p project, temp tempFolder, o *overlay, coverage *jestCove
 	}
 	return process.Command{
 		Program:   p.binary,
-		Arguments: []string{"--config", config, "--ci", "--runInBand", "--passWithNoTests", "--json", "--outputFile", temp.testResultsFile()},
+		Arguments: []string{"--config", config, "--ci", "--runInBand", "--forceExit", "--passWithNoTests", "--json", "--outputFile", temp.testResultsFile()},
 		Folder:    p.folder,
 	}, nil
 }

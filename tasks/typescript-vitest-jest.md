@@ -614,22 +614,22 @@ the project, and wraps each `transform` of the config (`babel-jest` when it has 
 which gives the mutated source for the original file and then calls the transformer of the project.
 
 **Acceptance Criteria:**
-- [ ] A project uses jest when its `package.json` names `jest` in `dependencies` or `devDependencies` or has a
+- [x] A project uses jest when its `package.json` names `jest` in `dependencies` or `devDependencies` or has a
       `jest` key, or its folder holds a jest config file, or `Settings.Framework` is `jest`;
       `typescript.framework: jest` loads, and the message of task 9 names both frameworks
-- [ ] A project where both vitest and jest are found, with no `typescript.framework`, makes `Uncovered` return
+- [x] A project where both vitest and jest are found, with no `typescript.framework`, makes `Uncovered` return
       an error that names the project and `typescript.framework`
-- [ ] The one run with the real code works for jest as for vitest: the binary from `node_modules/.bin` up to
+- [x] The one run with the real code works for jest as for vitest: the binary from `node_modules/.bin` up to
       the root, `TestsFailWithRealCode` for a red suite, NOT COVERED for a project with no test files, and an
       error for a missing binary
-- [ ] The tests run with the jest config of the project, from the `jest` key of `package.json` or from a jest
+- [x] The tests run with the jest config of the project, from the `jest` key of `package.json` or from a jest
       config file (also `jest.config.ts`), with the project as `rootDir`, and through each transform of that
       config, or `babel-jest` when it has none
-- [ ] A jest config with `projects` makes `Uncovered` return an error that says that mutants does not run it
-- [ ] A mutant run gives KILLED with the first failed test, LIVED, UNSTABLE, NOT VIABLE for a mutant whose file
+- [x] A jest config with `projects` makes `Uncovered` return an error that says that mutants does not run it
+- [x] A mutant run gives KILLED with the first failed test, LIVED, UNSTABLE, NOT VIABLE for a mutant whose file
       does not transform, and INFRA ERROR, as for vitest; the mutated source takes the place of the original
       file in each module that imports it
-- [ ] A jest run writes no file into the work tree: no cache and no coverage in the project
+- [x] A jest run writes no file into the work tree: no cache and no coverage in the project
 
 **Affected Files/Modules:**
 - `internal/language/typescript/projects.go` — jest projects
@@ -665,10 +665,10 @@ for the changed files of the project, and the same istanbul coverage as for vite
 test runs.
 
 **Acceptance Criteria:**
-- [ ] A mutant of a jest project gets NOT COVERED by the rules of task 8: a statement that no test ran, a
+- [x] A mutant of a jest project gets NOT COVERED by the rules of task 8: a statement that no test ran, a
       function that never ran, and a changed file that no test loads
-- [ ] The coverage run is the one run of the project before the mutants, and stays the baseline of the limit
-- [ ] The coverage covers only the changed files of the project, and writes nothing into the work tree: a
+- [x] The coverage run is the one run of the project before the mutants, and stays the baseline of the limit
+- [x] The coverage covers only the changed files of the project, and writes nothing into the work tree: a
       `coverage` folder that the project already has stays the same, also when its jest config names it
 
 **Affected Files/Modules:**

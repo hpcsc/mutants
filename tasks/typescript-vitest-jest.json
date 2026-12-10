@@ -288,7 +288,7 @@
     },
     {
       "n": 12,
-      "done": false,
+      "done": true,
       "title": "Mark the mutants that no jest test runs NOT COVERED",
       "language": "Go",
       "testable": true,

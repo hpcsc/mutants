@@ -53,7 +53,8 @@ func (f coveredFile) innermost(blocks []block, line, column int) (block, bool) {
 }
 
 // readCoverage reads the coverage-final.json of istanbul, which keys each file by its absolute path, numbers its blocks
-// from 0 in the order of the code, counts columns from 0, and gives no end column at the end of a line.
+// from 0 in the order of the code, counts columns from 0, and gives no end column at the end of a line. The block of a
+// function starts at its name, so that it holds the parameters, which istanbul leaves out of the body.
 func readCoverage(path string) (map[string]coveredFile, error) {
 	type position struct {
 		Line   int  `json:"line"`
@@ -81,7 +82,8 @@ func readCoverage(path string) (map[string]coveredFile, error) {
 		StatementMap map[string]location `json:"statementMap"`
 		S            map[string]int      `json:"s"`
 		FnMap        map[string]struct {
-			Loc location `json:"loc"`
+			Decl location `json:"decl"`
+			Loc  location `json:"loc"`
 		} `json:"fnMap"`
 		F map[string]int `json:"f"`
 	}
@@ -97,7 +99,8 @@ func readCoverage(path string) (map[string]coveredFile, error) {
 		}
 		for id := range len(measured.FnMap) {
 			key := strconv.Itoa(id)
-			covered.functions = append(covered.functions, blockOf(measured.FnMap[key].Loc, measured.F[key]))
+			function := measured.FnMap[key]
+			covered.functions = append(covered.functions, blockOf(location{Start: function.Decl.Start, End: function.Loc.End}, measured.F[key]))
 		}
 		files[file] = covered
 	}

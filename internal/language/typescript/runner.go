@@ -57,7 +57,7 @@ func (r *runner) Run(ctx context.Context, m mutant.Mutant) (mutant.Verdict, erro
 	if err != nil {
 		return mutant.Verdict{}, err
 	}
-	test.Limit = process.TestLimit(run.duration)
+	test.Limit = run.testLimit()
 	tested, limit, err := test.RunAgainAfterTimeout(ctx)
 	if err != nil {
 		return mutant.Verdict{}, err
