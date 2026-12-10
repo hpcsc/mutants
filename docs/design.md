@@ -157,7 +157,7 @@ no mutant: the 9 changed lines are in 1 test file (base 1a2b3c4d5e)
 no mutant: no operator changes the 13 changed lines in 1 file (base 1a2b3c4d5e)
 ```
 
-Each adapter says which of its files are test files: in Go a `_test.go` file, and in Python and Elixir the files
+Each adapter says which of its files are test files: in Go a `_test.go` file, and in Python, Elixir and TypeScript the files
 of the skip rule `test-file`. The run counts the changed lines of the test files apart, because they get no
 mutant.
 
@@ -230,6 +230,14 @@ node of its own. An edit leaves out the white space at the start and the end of 
 
 A rule with `metadata: {default: off}` runs only when `--operators` names its operator. `mutants operators`
 lists each operator, whether it runs by default, and its rules.
+
+ast-grep has two grammars for TypeScript, `typescript` and `tsx`, and a rule applies only to the files of its
+own grammar. So the language `typescript` of `mutants` is a family of two ast-grep languages. The scan runs each
+rule with `language: typescript` also as a rule with `language: tsx`. A temp `sgconfig.yml`, which the scan
+gets with `--config`, maps `.js`, `.jsx`, `.mjs` and `.cjs` to `tsx` with `languageGlobs`. So one pack serves
+the TypeScript files and the JavaScript files, and a `.ts` file keeps the `typescript` grammar, where
+`<T>value` is a type assertion and not JSX. A kind that a TypeScript rule names must exist in both grammars.
+Because the scan reads its own config, an `sgconfig.yml` of the target repository does not change a scan.
 
 A rule can also carry a filter for its own operator, such as the `not` part of `BREAK_AT_END`. Code that no
 operator must change, such as a log call, has a skip rule: an ast-grep rule with no `fix`, in
@@ -367,7 +375,38 @@ the typespecs, in `import`, `alias` and `require`, in `@compile` and `@dialyzer`
 it compiles, and the runner does not compile it again with the mutant (see
 [The Elixir runner](#the-elixir-runner)).
 
-In Python and Elixir, the rules of `INTEGER_INCREMENT` and `INTEGER_DECREMENT` skip the move of a limit that
+The TypeScript adapter has these:
+
+| Filter | Drops |
+| --- | --- |
+| Same text | an edit whose replacement is the same as the original |
+| Return type | a `RETURN_EMPTY` value that is not the empty value of the declared return type of its function: `0` for `number`, `""` for `string`, `false` for `boolean`, `[]` for an array, `{}` for `object` or a `Record`, `null` for a type with `null`, and `undefined` for a type with `undefined` or `void`, and for `any` and `unknown`. An `async` function takes the type in its `Promise`. A function with no declared return type keeps no value. In a JavaScript file, each value except `undefined`. |
+| Return type | a `RETURN_TRUE` value that is not a condition, in a function that does not return `boolean` |
+| Return type | an `ERROR_REMOVE` in a function whose declared return type has no `undefined` as its empty value, also a function with no declared return type |
+| Type | each `NAMED_VALUE_REMOVE` and `ARGUMENT_EMPTY` in a TypeScript file, because the type of the object or of the parameter usually needs the value |
+| Literal | a `NAMED_VALUE_SWAP` of two values that are not literals of one kind, such as two numbers or two strings |
+| Condition | an `INVERT_LOGICAL` or `EXPRESSION_REMOVE` whose `&&` or `\|\|` gives a value, such as `name \|\| "guest"`, and is not a condition |
+| Missing return | a `BRANCH_IF`, `BRANCH_ELSE` or `BRANCH_CASE` edit that empties a branch after which its function ends, when the branch ends with a `return`, a `throw`, or an `if` whose two branches end so, and the function cannot return `undefined`. Such a branch is a branch of an `if` or a case of a `switch` that is the last statement of the function, or the last statement of such a branch, also in an `else if` or a case in braces. Without the branch, the function reaches its end, and TypeScript gives `TS2366`. |
+
+The filters read the declarations of each file with the ast-grep rules of
+`internal/language/typescript/declarations.yml`: the names, each function with its declared return type and
+whether it is `async`, the literals, the `&&` and `\|\|` of a condition, and the branches after which a
+function ends. Only the first filter and the `RETURN_EMPTY` filter apply to a JavaScript file, because it has no
+declared types.
+
+The skip rules of TypeScript drop the edits in the test files, in the declaration files, in the generated
+files, in the calls of `console` and of a logger, in the types and in `as const`. The skip rule of the types
+matches each kind of the grammar for a type, such as an annotation, an interface, a type alias or the
+arguments of a generic type, so a literal in a type, such as the `1` of `type Level = 1 | 2`, gets no mutant.
+
+A rule has no type, and the filters see only the declared types. So a TypeScript file can still get a change
+that the types forbid: an `ARITHMETIC_BASE` or `INCREMENT_DECREMENT` of a string that holds no literal, such
+as `label + id` to `label - id`, an `INVERT_CALL` of a method of another type with the same name, and a `REMOVE_LOGICAL_NOT` of a
+value that is not a boolean. vitest and babel-jest do not check the types, so such a mutant runs, and its
+tests decide. ts-jest checks the types unless the project turns the check off, so with ts-jest such a mutant
+is NOT VIABLE.
+
+In Python, Elixir and TypeScript, the rules of `INTEGER_INCREMENT` and `INTEGER_DECREMENT` skip the move of a limit that
 makes the change of `CONDITIONALS_BOUNDARY`, as the boundary filter of Go does. A rule has no type, so it also
 skips the move for a float, where `x >= (100+1)` and `x > 100` differ for a value such as 100.5.
 
@@ -747,6 +786,100 @@ sequenceDiagram
   group does not reach it. A port program stops when its input ends, as at the end of `mix test`, and a port
   program that does not read its input stays alive.
 
+### The TypeScript runner
+
+The TypeScript runner never writes a mutant to the work tree. It writes the mutated file into a temp folder,
+together with a wrapper config that the binary holds: `mutants.vitest.config.mjs` for vitest, or
+`mutants.jest.config.cjs` and `mutants_transformer.cjs` for jest. Above the text of the wrapper config, the
+runner writes the config or the folder of the project, the paths in the temp folder, the overlay of the
+mutant and the options of the coverage, as constants. The wrapper config loads the config of the project and
+gives the mutated source in place of the original file.
+
+```mermaid
+sequenceDiagram
+    participant W as worker
+    participant R as TypeScript runner
+    participant F as vitest or jest
+    participant C as wrapper config
+    W->>R: mutant
+    R->>R: write the mutated file and the wrapper config in a temp folder
+    R->>F: vitest run --config, or jest --config --ci --runInBand, in the folder of the project
+    F->>C: load
+    C->>C: load the config of the project, and add the source of the mutant
+    alt the limit ends first, two times
+        R->>F: SIGKILL to the process group
+        R-->>W: TIMED OUT
+    else the framework exits
+        F-->>R: exit code, output, and the JSON of the test results
+        alt the mutated file does not transform, or a test file does not load
+            R-->>W: NOT VIABLE
+        else the tests ran
+            opt a test failed
+                R->>F: the same command again, with the same limit
+            end
+            R-->>W: KILLED, LIVED, UNSTABLE or INFRA ERROR
+        end
+    end
+```
+
+- **The project.** The project of a file is the nearest folder above it with `package.json`. Its framework is
+  `typescript.framework` when `.mutants.yml` sets it. Without the setting, a project uses vitest when
+  `package.json` names `vitest` or the folder holds a vitest config, and jest when `package.json` names `jest`
+  or has a `jest` key, or the folder holds a jest config. A project that names both stops the run before any
+  test runs, with an error that names `typescript.framework`. The binary is `node_modules/.bin/vitest` or
+  `node_modules/.bin/jest` of the project, or of the nearest folder above it, up to the root.
+- **vitest.** The wrapper config imports the vitest config of the project, or its vite config. That config
+  can be a function of the env of Vite. The wrapper config adds a Vite plugin with `enforce: 'pre'`, whose
+  `load` hook gives the mutated source for the real path of the original file. Vite then transforms that
+  source as it transforms the file, so each import of the file gets the mutant, also through an alias or a
+  re-export. The wrapper config sets `cacheDir` in the temp folder, `fsModuleCache: false`, `maxWorkers: 1`,
+  `bail: 1` for a mutant run, and the `json` reporter into the temp folder. It turns off the coverage of the
+  project for a mutant run. The run sets `CI=true`, so that a snapshot that the project does not hold fails
+  its test and gives no snapshot file, and `NO_COLOR=1`, because `CI` turns on the colors of vitest. A
+  workspace file or `test.projects` stops the run, because the wrapper config runs one project.
+- **jest.** The wrapper config reads the jest config of the project with the `jest-config` package of the
+  jest of the project. It finds that package through `jest` and `jest-cli`, so a project that links only
+  `jest`, as pnpm does, also works. The wrapper config keeps `rootDir`, so each `<rootDir>` of the project
+  config stays the same. For a mutant run, it puts one more transform first, which matches only the real path
+  of the original file. That transform is `mutants_transformer.cjs`, which gives the mutated source to the
+  transformer of the project that matches the file, with its options, also as the `transformerConfig` of each
+  call. When no transformer of the project matches the file, such as a JavaScript file in a ts-jest project,
+  it gives the mutated source as it is. The other files keep the transforms of the project. The wrapper config also sets `cache: false`, the cache
+  folder in the temp folder, and `bail: 1` for a mutant run. jest runs with `--ci --runInBand --forceExit
+  --passWithNoTests --json --outputFile`. `--forceExit` ends jest after the tests, also when a test leaves a
+  timer or a socket open, because jest writes the test results before it exits. A config with `projects` stops the run.
+- **No write to the work tree.** The caches, the test results and the coverage go to the temp folder. The
+  coverage folder and the thresholds of the project do not apply.
+- **Coverage.** The tests of each project run one time with the real code and with the coverage of the
+  changed files of the project. vitest takes `@vitest/coverage-v8` or `@vitest/coverage-istanbul`, from the
+  one that the project installed, and jest takes the coverage of babel, also when the project config chooses
+  `v8`, because babel gives the blocks of each statement. Each framework matches the globs of the coverage
+  from its own root, `root` of vitest or `rootDir` of jest. So the runner gives the changed files as real
+  absolute paths, and the wrapper config makes the globs from that root. vitest also gets `allowExternal`, so
+  a changed file outside `root` keeps its coverage. Both frameworks write the `coverage-final.json` of
+  istanbul. istanbul counts the columns of a line in UTF-16 code units, and a mutant counts them in bytes, so
+  the runner gives the column of each mutant in UTF-16 code units first. A mutant is NOT COVERED when the
+  innermost statement that holds its start has a count of 0. When
+  no statement holds it, the innermost function decides. istanbul gives the block of a function from the
+  start of its body, so the runner starts the block at the name of the function, and the block then also
+  holds the parameters. Each mutant of a changed file that is not in the coverage gets the detail "no test
+  runs the code of" the file. babel-plugin-istanbul does not instrument a file outside the `rootDir` of jest,
+  so the coverage cannot show that no test runs such a file. The jest wrapper config writes the changed files
+  outside `rootDir` into the temp folder, and each mutant of such a file runs. This run is the baseline of the
+  time limit.
+- **All the tests.** The coverage gives no list of tests for each statement, so a mutant runs each test of
+  its project, and the first test file that fails stops the run.
+- **Statuses.** The exit code decides between LIVED and a failure, because vitest writes `success: true`
+  also when it exits 1 after an error outside of each test. Exit 0 is LIVED. A test file that did not load
+  because vitest could not transform the mutated file, or because jest got a TypeScript error or a
+  `SyntaxError` of babel that names the file and the place, makes the mutant NOT VIABLE. A `SyntaxError` that the
+  code throws when its module loads, such as one of `JSON.parse`, is KILLED. Each other failure is KILLED. Its detail is the test file and the
+  full name of the first failed test, or the first line of the error of the first test file that did not
+  load, or else the exit code and the first error line of the output. A run that writes no test results, or
+  that a signal stops, is INFRA ERROR. The runner removes the color codes from the output and from the test
+  results, because ts-jest writes its errors in color, also with `NO_COLOR`.
+- **No process stays alive.** The framework runs in its own process group, as each test binary of Go does.
+
 ### Statuses
 
 ```mermaid
@@ -970,6 +1103,7 @@ flowchart TD
     GO["internal/language/golang<br/>go list, go/types, coverage, the Go runner"]
     PY["internal/language/python<br/>declarations, coverage.py, the Python runner"]
     EX["internal/language/elixir<br/>declarations, :cover, the Elixir runner"]
+    TS["internal/language/typescript<br/>declarations, istanbul coverage, the vitest and jest runners"]
     REP["internal/report<br/>rows, JSON, Stryker"]
     PROP["internal/proposal<br/>proposal.Proposal, proposal.Store"]
     EQ["internal/equivalent<br/>equivalent.List, equivalent.Entry"]
@@ -1002,6 +1136,10 @@ flowchart TD
     EX --> AG
     EX --> MUT
     EX --> PROC
+    TS --> LANG
+    TS --> AG
+    TS --> MUT
+    TS --> PROC
     LANG --> DIFF
     LANG --> OP
     LANG --> MUT
@@ -1024,6 +1162,7 @@ gives back.
 | `language/golang` | the Go adapter |
 | `language/python` | the Python adapter, with its import hook and its pytest plugin |
 | `language/elixir` | the Elixir adapter, with its two Mix tasks: one that tests one mutant in a new VM, and one for the reused VMs |
+| `language/typescript` | the TypeScript and JavaScript adapter, with the wrapper configs of vitest and jest, and the transformer of jest |
 | `process` | `process.Command`, which runs a program of a runner in a process group of its own, with a time limit, and stops each process of the group when the program ends. `RunAgainAfterTimeout` runs the program a second time with twice the limit, and `process.TestLimit` gives the limit of the tests of one mutant from its baseline. |
 | `run` | one run: changed lines, candidates, filters, ids, scope, proposals, stale equivalent entries, caller gaps, coverage and workers |
 | `report` | the rows, the line for a run with no mutant, the JSON and the Stryker format |
@@ -1094,7 +1233,6 @@ The end-to-end fixtures:
 | --- | --- |
 | v2 | **Test selection by coverage.** A map from each line to the tests that run it, so a mutant runs only those tests. This was the main speed gain of gomutants. |
 | v2 | **A cache.** A verdict keyed by a hash of the package files, the test files, the rules and the `mutants` version, so a second run reuses it. |
-| v3 | **TypeScript.** A rule pack, and a runner that writes each mutant into a git worktree for each worker, in a temp folder, and runs `vitest related <file> --run`. |
 | v3 | Other languages that ast-grep parses: the same shape, a rule pack and a runner. |
 | later | **A command that proposes mutants.** For a CI job with no AI agent, `.mutants.yml` names a command. The command reads a JSON request on stdin, with the changed functions and the diff, and writes proposals on stdout in the format of `--proposals`. Any model then works through its own CLI, and `mutants` still holds no key and makes no network call. |
 
@@ -1165,7 +1303,7 @@ makes no gap in the others.
 
 The tier tells whether a language must have an operator, and the default tells whether it runs. They are
 separate: a required operator can be off by default, as `ERROR_CAUSE_REMOVE` is. Today each operator of the
-catalog except `GUARD_REMOVE` and `RETURN_ERROR` is required, and Go, Python and Elixir have a rule for each of
+catalog except `GUARD_REMOVE` and `RETURN_ERROR` is required, and Go, Python, Elixir and TypeScript have a rule for each of
 them. Only Elixir has a rule for `GUARD_REMOVE`, which removes the guard of a clause, and for `RETURN_ERROR`,
 which changes an ok tuple that a function returns to an error tuple.
 
@@ -1194,7 +1332,7 @@ its survivors are real test gaps, and they are worth the longer run.
 **Why a kill runs the tests again.** A test can fail for a reason other than the mutant: a test that depends on
 the time or on the order of goroutines, or two workers that write the same rows of one test database. Such a
 failure gives KILLED, and a false KILLED hides a gap in the tests. The second run costs one more test run for each
-KILLED mutant: in Go, only a run of the test binary, which is built already, and in Python and Elixir, the whole
+KILLED mutant: in Go, only a run of the test binary, which is built already, and in Python, Elixir and TypeScript, the whole
 command. The second run runs the same tests in the same order, not only the test that failed, because a mutant can
 make a test fail only after an earlier test changed the state.
 

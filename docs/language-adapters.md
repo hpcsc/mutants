@@ -1,8 +1,8 @@
 # Add a Language Adapter to mutants
 
-`mutants` tests Go, Python and Elixir code. To test code in another language, you add a rule pack and a
-language adapter, and you connect the adapter in the commands. The core in `internal/run` does not change,
-because it knows a language only through the interface `language.Adapter`.
+`mutants` tests Go, Python, Elixir, TypeScript and JavaScript code. To test code in another language, you
+add a rule pack and a language adapter, and you connect the adapter in the commands. The core in
+`internal/run` does not change, because it knows a language only through the interface `language.Adapter`.
 
 This page tells what each part does, what each method of the adapter must do, and which places in the code
 name Go. [docs/design.md](design.md) tells how a run works.
@@ -63,7 +63,11 @@ also goes through `Keep` and `Function`.
 - `Extensions()` gives the file extensions with the dot, for example `[".ts"]`. The run reads the changed
   lines of these files only.
 - ast-grep chooses the parser of a file from its extension, so each extension must belong to the language of
-  the rules. For example, ast-grep parses a `.tsx` file as the language `tsx`, not as `typescript`.
+  the rules, or to another language of its family. For example, ast-grep parses a `.tsx` file as the language
+  `tsx`, not as `typescript`. So the language `typescript` is a family: the scan runs each rule for
+  `typescript` also for `tsx`, and it parses the JavaScript files (`.js`, `.jsx`, `.mjs` and `.cjs`) as `tsx`
+  through `languageGlobs` in its own `sgconfig.yml`. `family` in `internal/operator/astgrep/scanner.go` holds
+  the families. A rule of such a pack can name only the kinds that each language of the family has.
 
 ## Step 2: Write the rule pack
 
@@ -228,9 +232,9 @@ The runner must:
 
 The Python runner keeps the work tree clean with an import hook, as
 [The Python runner](design.md#the-python-runner) tells. The Elixir runner compiles each mutant in memory with
-a Mix task, as [The Elixir runner](design.md#the-elixir-runner) tells. The [Later](design.md#later) section of
-the design plans a TypeScript runner that keeps the work tree clean. It writes each mutant into a git
-worktree for each worker, in a temp folder.
+a Mix task, as [The Elixir runner](design.md#the-elixir-runner) tells. The TypeScript runner gives the mutated
+source through the config of the test framework, with a Vite plugin for vitest and a transformer for jest, as
+[The TypeScript runner](design.md#the-typescript-runner) tells.
 
 ## Step 4: Connect the adapter in the commands
 

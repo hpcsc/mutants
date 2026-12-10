@@ -12,7 +12,8 @@ one test file uses, and `e2e/tests/` has the tests:
 | `go.test.ts` | the Go adapter: its filters, its coverage, its runner, its build cache and its caller gaps |
 | `python.test.ts` | the Python adapter: its skip rules, its coverage, its test selection, its runner and its projects, and a repository with Go and Python code |
 | `elixir.test.ts` | the Elixir adapter: its skip rules, its coverage, its runner and its projects, and a repository with Go and Elixir code |
-| `snapshot.test.ts` | each mutant that the operators make in a fixed Go project, a fixed Python project and a fixed Elixir project, against the lists in `tests/__snapshots__/` |
+| `typescript.test.ts` | the TypeScript adapter with vitest and with jest: its skip rules, its coverage, its runner and its projects, a repository with a vitest project and a jest project, and a repository with Go and TypeScript code |
+| `snapshot.test.ts` | each mutant that the operators make in a fixed Go project, a fixed Python project, a fixed Elixir project and a fixed TypeScript project, against the lists in `tests/__snapshots__/` |
 | `cli.test.ts` | the root command, `mutants config init` and `mutants version` |
 | `update.test.ts` | `mutants update` |
 
@@ -24,8 +25,8 @@ one test file uses, and `e2e/tests/` has the tests:
 | tuistory | Starts a program in a pseudo-terminal, sends keys to it, and gives its screen as text. |
 | node-pty | Makes the pseudo-terminal for tuistory. |
 | ghostty-opentui | The terminal emulator in tuistory. It turns the output of the CLI into a screen of text. |
-| `testUtils.ts` | Makes throwaway folders and git repositories with Go modules, Python projects or Mix projects, starts the CLI, and deletes the folders after each test. |
-| `globalSetup.ts` | Makes the two venvs of the Python fixtures, when the environment does not give them. |
+| `testUtils.ts` | Makes throwaway folders and git repositories with Go modules, Python projects, Mix projects, vitest projects or jest projects, starts the CLI, and deletes the folders after each test. |
+| `globalSetup.ts` | Makes the two venvs of the Python fixtures and the two npm installs of the TypeScript fixtures, when the environment does not give them. |
 
 ```mermaid
 flowchart LR
@@ -144,14 +145,39 @@ project with no dependencies, `test/test_helper.exs`, and a `.gitignore` with `/
 | Go and Elixir code in one repository | the mutants of both, and the Stryker report gives the language of each file |
 | `exclude: ["**/*.ex"]` | no mutant of an Elixir file |
 
+A TypeScript test makes its repository with `vitestRepository(files)` or `jestRepository(files)`. The
+repository holds the `package.json` of a vitest project or of a jest project, and a `.gitignore` with
+`node_modules`. Its `node_modules` is a link to one npm install of pinned packages: vitest and
+`@vitest/coverage-v8`, or jest, ts-jest, typescript and `@types/jest`. A jest repository also holds a
+`tsconfig.json` with `isolatedModules`, so that ts-jest checks no types and the runs stay short.
+
+| Fixture | Expected |
+| --- | --- |
+| Two properties of an object with a `//` comment between them, and equal values in the test, with vitest and with jest | `NAMED_VALUE_SWAP` LIVED. With different values in the test: KILLED. |
+| An error branch that no test enters, with vitest and with jest | `BRANCH_IF` NOT COVERED |
+| A loop over a list that a test runs with one item | `BREAK_AT_END` LIVED. With two items: KILLED. |
+| A proposal that does not parse | NOT VIABLE, with `Transform failed` in the detail, and `rerun` exits 1 |
+| A loop that the mutant makes endless, in a test that starts `sleep` | TIMED OUT, and no `sleep` is alive after the run |
+| An untracked new file, with vitest and with jest | its mutants run, and `git status --porcelain --ignored` is the same after the run |
+| A test that fails with the real code, with vitest and with jest | exit 2, and a message that names the project |
+| A project in a subfolder, with the vitest of a folder above it | its mutants run with its tests |
+| A JavaScript file and a `.tsx` file | the mutants of both |
+| A `console` call and a type | no mutant in them |
+| A TypeScript mutant that lives, with vitest and with jest | `rerun` exits 10 |
+| A vitest project and a jest project in one repository | the mutants of each project get the verdicts of its own tests |
+| Go and TypeScript code in one repository | the mutants of both, and the Stryker report gives the language of each file |
+
 To keep each test short, a test names the operators that it needs with `--operators`.
 
 ## The snapshot tests
 
 `snapshot.test.ts` runs each operator, also the ones that are off by default, on a Go project, a Python
-project and an Elixir project that have no tests. So each mutant is NOT COVERED, and no test runs. The test
-compares the id, the place, the status and the edit of each mutant with a list in `tests/__snapshots__/`. A
-change to a rule, a skip rule or a filter then shows in review as a change of a list.
+project, an Elixir project and a TypeScript project that have no tests. So each mutant is NOT COVERED, and
+no test runs. The test compares the id, the place, the status and the edit of each mutant with a list in
+`tests/__snapshots__/`. A change to a rule, a skip rule or a filter then shows in review as a change of a
+list. The TypeScript project holds a TypeScript file and a JavaScript file. The test also applies each
+mutant of the TypeScript file alone, and checks it with `tsc --noEmit --strict`, so a filter that lets
+through a change that the types forbid fails the test.
 
 After a change on purpose, write the lists again, and read their diff before the commit:
 
@@ -188,7 +214,7 @@ tests keep the original binary.
 | Command | Where | What it needs |
 | --- | --- | --- |
 | `task test:e2e` | Docker | Docker. CI runs this command. |
-| `task test:e2e:local` | This machine | Node 24, Go, ast-grep 0.45.0 or later, and Python 3. The first run downloads pytest and coverage.py into `e2e/.venvs/`. |
+| `task test:e2e:local` | This machine | Node 24, Go, ast-grep 0.45.0 or later, and Python 3. The first run downloads pytest and coverage.py into `e2e/.venvs/`, and the packages of the TypeScript fixtures into `e2e/.npm-installs/`. |
 
 For `task test:e2e:local`, the `node` on the `PATH` must be the Node 24 that mise installs. npm builds
 node-pty for one version of Node, and vitest cannot load node-pty with another version. When an older Node
@@ -208,7 +234,8 @@ flowchart LR
     end
     subgraph runner["stage 2: node:24-trixie-slim"]
         APT["apt-get install python3 python3-venv make g++ git"] --> VENV["the two venvs of the Python fixtures"]
-        VENV --> GO["the Go toolchain from stage 1"]
+        VENV --> NODE["the two npm installs of the TypeScript fixtures"]
+        NODE --> GO["the Go toolchain from stage 1"]
         GO --> SG["npm install --global the ast-grep binary"]
         SG --> NPM["npm ci"]
         NPM --> RUN["npx vitest run"]
@@ -220,7 +247,11 @@ flowchart LR
 the C compiler of `g++` for the fixture with `import "C"`. mutants needs
 git, Go and ast-grep. The Python fixtures need two venvs: one with pytest and coverage.py, and one with pytest
 only. The image makes them with fixed versions, and gives their folders to the tests in `E2E_PYTHON_VENV` and
-`E2E_PYTHON_VENV_WITHOUT_COVERAGE`. The image installs the platform package of ast-grep, for example
+`E2E_PYTHON_VENV_WITHOUT_COVERAGE`. The TypeScript fixtures need one npm install with vitest and one with
+jest. The image makes them with fixed versions in `/opt/npm-installs/`, and gives their `node_modules` to the
+tests in `E2E_VITEST_MODULES` and `E2E_JEST_MODULES`. `.dockerignore` leaves `e2e/.npm-installs/` out of
+the build, because those installs are for the platform of this machine. The image installs the platform
+package of ast-grep, for example
 `@ast-grep/cli-linux-arm64-gnu`, because that package holds the binary and needs no install script. The image
 runs `npm ci` when `e2e/package-lock.json` is in the repository, and `npm install` when it is not. Commit the
 lock file, so every run installs the same packages.
@@ -235,8 +266,9 @@ which has Docker. The release workflow calls the CI workflow, so a release waits
 
 For a command that prints and stops:
 
-1. Make a folder with `scratchDir()`, or a git repository with a Go module with `goRepository(files)`, or
-   with a Python project with `pythonRepository(files)`.
+1. Make a folder with `scratchDir()`, or a git repository with a Go module with `goRepository(files)`, with
+   a Python project with `pythonRepository(files)`, or with a vitest or a jest project with
+   `vitestRepository(files)` or `jestRepository(files)`.
 2. Run the command with `runCli(dir, args)`, or `mutants run` with `runMutants(dir, args)`.
 3. Check the exit status, then the output.
 

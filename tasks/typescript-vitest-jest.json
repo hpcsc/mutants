@@ -329,7 +329,7 @@
     },
     {
       "n": 14,
-      "done": false,
+      "done": true,
       "title": "Document TypeScript and JavaScript",
       "language": "Markdown",
       "testable": false,

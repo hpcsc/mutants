@@ -8,6 +8,8 @@
 | Go | the version that your module needs | for Go code: `mutants` builds your tests and runs them |
 | pytest and coverage.py | in the environment of the tests of each Python project | for Python code: `mutants` runs your tests with pytest, and coverage.py tells which tests run each line |
 | Elixir and Mix | the version that your project needs | for Elixir code: `mutants` builds your project and runs your tests with `mix test` |
+| Node.js | the version that your project needs | for TypeScript and JavaScript code: `mutants` runs your tests with the vitest or the jest of each project |
+| vitest or jest | in the `node_modules` of each TypeScript project, or of a folder above it | for TypeScript and JavaScript code: install the dependencies of each project, for example with `npm install`. A vitest project also needs `@vitest/coverage-v8` or `@vitest/coverage-istanbul`, which tells which statements the tests run. jest has its coverage built in. |
 | [ast-grep](https://ast-grep.github.io/guide/quick-start.html) | 0.45.0 or later | `mutants` finds the code to change with ast-grep rules |
 
 Each tool must be on the `PATH`. `mutants` stops with an error when the `PATH` has no ast-grep, or an older one.

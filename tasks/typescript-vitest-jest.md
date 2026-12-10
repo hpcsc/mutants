@@ -730,22 +730,22 @@ vitest project and a jest project.
 developer how the adapter, the scan and the two frameworks work.
 
 **Acceptance Criteria:**
-- [ ] `README.md` names TypeScript and JavaScript with vitest or jest, and what they need
-- [ ] `docs/install.md` lists what a TypeScript project needs: Node, the dependencies of the project
+- [x] `README.md` names TypeScript and JavaScript with vitest or jest, and what they need
+- [x] `docs/install.md` lists what a TypeScript project needs: Node, the dependencies of the project
       installed, and a coverage provider for vitest
-- [ ] `docs/usage.md` has a TypeScript section (projects, the two frameworks and how a project gets one,
+- [x] `docs/usage.md` has a TypeScript section (projects, the two frameworks and how a project gets one,
       `typescript.framework`, the coverage, what runs for each mutant) and `typescript` in the settings of
       `.mutants.yml`
-- [ ] `docs/operators.md` has an "In TypeScript" section with the changes in TypeScript and JavaScript, the
+- [x] `docs/operators.md` has an "In TypeScript" section with the changes in TypeScript and JavaScript, the
       skip rules, and the edits that `Keep` drops in a TypeScript file
-- [ ] `docs/design.md` has "The TypeScript runner" for vitest and jest, the filters of TypeScript, the family
+- [x] `docs/design.md` has "The TypeScript runner" for vitest and jest, the filters of TypeScript, the family
       of ast-grep languages, the rules whose type-wrong edits a TypeScript file can still get, the package in
       "Packages", and a "Later" without the TypeScript row
-- [ ] `docs/language-adapters.md` tells that a rule for `typescript` also runs for `tsx` and that JavaScript
+- [x] `docs/language-adapters.md` tells that a rule for `typescript` also runs for `tsx` and that JavaScript
       files parse as `tsx`, and no longer cites a plan for TypeScript
-- [ ] `docs/e2e-tests.md` names `typescript.test.ts`, the TypeScript snapshot, and the install of the
+- [x] `docs/e2e-tests.md` names `typescript.test.ts`, the TypeScript snapshot, and the install of the
       fixtures' `node_modules`
-- [ ] Each relative link in the changed documents points to a file and a heading that exist
+- [x] Each relative link in the changed documents points to a file and a heading that exist
 
 **Affected Files/Modules:**
 - `README.md`, `docs/install.md`, `docs/usage.md`, `docs/operators.md`, `docs/design.md`,

@@ -4,7 +4,7 @@ An operator is one kind of change. Each row of the output names the operator of 
 the same change in each language that has it: the catalog in `internal/operator/catalog.go` names them, and
 the rule pack of each language gives the syntax of each one. Each language has each required operator,
 unless it has no such code and the catalog gives the reason. An optional operator is only in the languages
-whose code it fits. Each operator except `GUARD_REMOVE` and `RETURN_ERROR` is required, so Go, Python and Elixir have each of them. Only Elixir has a rule for the optional `GUARD_REMOVE` and `RETURN_ERROR`. This page tells
+whose code it fits. Each operator except `GUARD_REMOVE` and `RETURN_ERROR` is required, so Go, Python, Elixir and TypeScript have each of them. Only Elixir has a rule for the optional `GUARD_REMOVE` and `RETURN_ERROR`. This page tells
 what each operator changes, with an example in Go, and what a survivor of that operator usually shows.
 
 `mutants operators` lists the operators of your version, whether each one runs by default, and the
@@ -124,6 +124,52 @@ removes code puts `nil` in its place:
 | `ERROR_CAUSE_REMOVE` (off by default) | `reraise error, __STACKTRACE__` to `raise(error)`, which loses the stacktrace |
 | `CONDITION_TRUE` (off by default) | `if key not in seen do` to `if true do`, and `if ok, do: x` to `if true, do: x`, in an `if` with no `else`, in a function. An `unless` gets no mutant, because a true condition there gives the same result as `BRANCH_IF`. |
 
+## In TypeScript
+
+The operators make the same changes in TypeScript and in JavaScript. One rule pack serves the `.ts`, `.tsx`,
+`.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` files:
+
+| Operator | Example in TypeScript |
+| --- | --- |
+| `CONDITIONALS_BOUNDARY` | `total >= 100` to `total > 100`, and `<` to `<=` |
+| `CONDITIONALS_NEGATION` | `a === b` to `a !== b`, `a == b` to `a != b`, and `<` to `>=` |
+| `INVERT_LOGICAL`, `EXPRESSION_REMOVE`, `REMOVE_LOGICAL_NOT` | `a && b` to `a \|\| b`, `a && b` to `true && b`, and `!ok` to `ok` |
+| `ARITHMETIC_BASE` | `a + b` to `a - b`, `a * b` to `a / b`, and `a % b` to `a * b` |
+| `INCREMENT_DECREMENT` | `i++` to `i--`, `++i` to `--i`, and `total += n` to `total -= n` |
+| `INTEGER_INCREMENT`, `INTEGER_DECREMENT` | `3` to `(3+1)` and to `(3-1)`, and a bigint such as `3n` to `(3n+1n)` and to `(3n-1n)`. A limit of a comparison moves only to the side that `CONDITIONALS_BOUNDARY` does not test. |
+| `INVERT_NEGATIVES` | `-offset` to `offset` |
+| `INVERT_CALL` | the methods `startsWith` to `endsWith`, `some` to `every`, `indexOf` to `lastIndexOf`, `toUpperCase` to `toLowerCase`, `trimStart` to `trimEnd` and `padStart` to `padEnd`, and `Math.min` to `Math.max`, with the reverse of each. A method of another type with the same name also gets the mutant. |
+| `BRANCH_IF`, `BRANCH_ELSE`, `BRANCH_CASE` | the statements of an `if` or of an `else` removed, so that the braces stay, and the statements of a `case` or of the `default` of a `switch` to `break` |
+| `STATEMENT_REMOVE` | `this.total = sum` to `void (sum)`, and a call that stands alone, such as `client.close()` or `await client.close()`, to `;` |
+| `RETURN_EMPTY` | the value of a `return` to the empty value of the declared return type: `0` for `number`, `""` for `string`, `false` for `boolean`, `[]` for an array, `{}` for `object` or a `Record`, `null` for a type with `null`, and `undefined` for a type with `undefined` or `void`. In an `async` function, the type in `Promise<...>` decides. In a JavaScript file, the value changes to `undefined`. |
+| `ERROR_REMOVE` | `throw new Error(x)` to `return` |
+| `RETURN_TRUE` | `return a < b` to `return true`, and each other value in a function that returns `boolean` |
+| `BREAK_AT_START`, `BREAK_AT_END` | `break` at the start of the body of a `for...of` or a `for...in` loop, and at the end of the body of each loop |
+| `NAMED_VALUE_SWAP`, `NAMED_VALUE_REMOVE` | `{ paid: paid, owed: owed }` to `{ paid: owed, owed: paid }`, and to `{ owed: owed }` |
+| `ARGUMENT_EMPTY` (off by default) | `resolve(clientId)` to `resolve(undefined)` |
+| `ERROR_CAUSE_REMOVE` (off by default) | `new LoadError(message, { cause: err })` to `new LoadError(message)` |
+| `CONDITION_TRUE` (off by default) | `if (!seen.has(key))` to `if (true)`, in an `if` with no `else` |
+
+vitest strips the types of a TypeScript file and does not check them, and so do most transformers of jest. So
+a change that the declared types forbid runs, and it is never NOT VIABLE. In a TypeScript file, `mutants` keeps
+only the changes that the declared types allow:
+
+- `RETURN_EMPTY` gives only the empty value of the declared return type. A function with no declared return
+  type, or with a type that has no empty value, such as a class, gets no `RETURN_EMPTY` mutant.
+- `RETURN_TRUE` changes a value that is not a condition only in a function that returns `boolean`, or a
+  `Promise<boolean>` when it is `async`.
+- `ERROR_REMOVE` changes a `throw` only in a function that can return `undefined`.
+- `NAMED_VALUE_REMOVE` and `ARGUMENT_EMPTY` give no mutant, because the type of the object or of the
+  parameter usually needs the value.
+- `NAMED_VALUE_SWAP` swaps only two literals of one kind, such as two numbers or two strings.
+- `INVERT_LOGICAL` and `EXPRESSION_REMOVE` change `&&` and `||` only where the value is a condition, such as
+  the condition of an `if`, and not where it gives a value, such as `name || "guest"`.
+- `BRANCH_IF`, `BRANCH_ELSE` and `BRANCH_CASE` empty a branch that ends with a `return`, a `throw`, or an `if`
+  whose two branches end so, and after which the function ends, such as a branch of the last `if` of the
+  function, only when the function can return `undefined`. Without the branch, the function reaches its end, so it returns `undefined`.
+
+A JavaScript file has no declared types, so it gets each change.
+
 ## Operators that are off by default
 
 These operators run only when `--operators` or `.mutants.yml` names them, for example
@@ -145,12 +191,15 @@ These operators run only when `--operators` or `.mutants.yml` names them, for ex
   condition calls no function.
 - a change by `RETURN_EMPTY` or `RETURN_TRUE` of a value that a return gives with an error that is not nil,
   such as the `false` of `return false, err` in `if err != nil`, because a caller reads the error first
-- a change in a `_test.go` file, in a Python test file, in an Elixir file in a `test` folder, or in generated
-  code
+- a change in a `_test.go` file, in a Python test file, in an Elixir file in a `test` folder, in a TypeScript
+  or JavaScript test file, or in generated code
 - a change in a call of a Python logger, in a type annotation, in an `if TYPE_CHECKING:` block, or in a
   comparison with `sys.version_info`
 - a change in a call of Elixir's `Logger`, in a typespec, in `import`, `alias` or `require`, in `@compile`
   or `@dialyzer`, in a capture such as `&f/1`, or in a macro, a guard, `defstruct` or `defexception`
+- a change in a call of `console` or of a logger in TypeScript or JavaScript, in a type, in `as const`, or
+  in a declaration file such as `index.d.ts`
+- a change in a TypeScript file that the declared types forbid, as [In TypeScript](#in-typescript) tells
 - the move of an integer limit to the side that `CONDITIONALS_BOUNDARY` already tests, such as
   `total >= (100+1)`, which is `total > 100` for an integer
 - the removal of a branch that its function needs to end, such as one case of a `switch` whose cases each

@@ -259,7 +259,7 @@ caller gaps: 1
 ```
 
 A run that stops at `--limit` before the check ends lists no caller gaps. A run whose changed files are only
-in Python or Elixir also lists none, because the check looks at Go code only. A run that finds a caller gap exits
+in Python, Elixir or TypeScript also lists none, because the check looks at Go code only. A run that finds a caller gap exits
 with 10. The check is off by default. Turn it on for each run with
 `caller_gaps: true` in `.mutants.yml`.
 
@@ -323,7 +323,8 @@ For a Go mutant that a test killed, `testFile` names the file that declares the 
 `internalTest` is true when that file is in the package of the mutant, for example `package shop` and not
 `package shop_test`. Such a test can read the names that the package does not export, so it can check the
 code and not the behaviour. Read the test of each such kill. A test of a caller in another package is never
-internal. Python and Elixir mutants have neither field.
+internal. For a TypeScript mutant that a test killed, `testFile` names the test file of the first test that
+failed, and the mutant has no `internalTest`. Python and Elixir mutants have neither field.
 
 `bug` holds the bug of a proposed mutant. `inside` holds the id of the survivor that holds a NOT COVERED
 mutant, as the rows show it under that survivor. A mutant that no other survivor holds has no `inside`.
@@ -391,6 +392,8 @@ python:
 elixir:
   confirm_kills: true
   reuse_vm: true
+typescript:
+  framework: vitest
 ```
 
 | Key | Does |
@@ -404,6 +407,7 @@ elixir:
 | `python.command` | the command that starts the Python of a project, in the folder of the project. See [Python](#python). |
 | `elixir.confirm_kills` | `true` runs the tests of a mutant again after a kill, as in Go and Python, and gives UNSTABLE when they pass. It is off by default, because each second run starts a new VM. See [Elixir](#elixir). |
 | `elixir.reuse_vm` | `true` tests the mutants in VMs that load the application and the tests one time, and a new VM checks each mutant that lives in the code that runs before the tests: when the application starts, or when a test file compiles. It is experimental and off by default. See [Elixir](#elixir). |
+| `typescript.framework` | the test framework of each TypeScript and JavaScript project, `vitest` or `jest`. Without it, each project names its own. See [TypeScript and JavaScript](#typescript-and-javascript). |
 | `go.zero_functions` | the functions that return the zero value of their type, as `package.Function`. `NAMED_VALUE_REMOVE` skips a field or a map entry whose value is a call of one of them, and `RETURN_EMPTY` skips a struct literal whose fields are all such calls, because the change gives the same value. Use the name of the package, not its path. |
 | `go.exclude_types` | the types that get no mutant, as globs of the name of the type, such as `Fake*`. A method of such a type, and a function that returns one, get no mutant. Use it for the fakes that live in a file that is not a test file, so that the tests of other packages can use them. |
 
@@ -461,6 +465,8 @@ fix: nil
 - A rule that binds `$$$EDIT` replaces only the text of those nodes. For example, `pattern: 'if $C { $$$EDIT }'`
   with `fix: return` replaces the statements of the body, and keeps the `if` and the braces.
 - A rule with `metadata: {default: off}` runs only when `--operators` or `.mutants.yml` names its operator.
+- A rule in `.mutants/operators/typescript/` with `language: typescript` also runs on the `.tsx` files and on
+  the JavaScript files.
 - To keep your rules out of git, put them in `mutants/operators/go/` in the git folder that all work trees
   share, for example `.git/mutants/operators/go/`. `mutants` reads that folder only when
   `.mutants/operators/go/` has no rule, and it says on stderr when it ignores the folder.
@@ -478,7 +484,10 @@ Python match a call of a logger, such as `logger.info(...)`, a type annotation, 
 a comparison with `sys.version_info`, a test file, and a file whose first comments say that it is generated.
 The standard skip rules of Elixir match a call of `Logger`, a typespec, `import`, `alias` and `require`,
 `@compile` and `@dialyzer`, a capture such as `&f/1`, a macro, a guard, `defstruct`, `defexception`, a file in
-a `test` folder, and a file whose first comments say that it is generated.
+a `test` folder, and a file whose first comments say that it is generated. The standard skip rules of
+TypeScript and JavaScript match a call of `console` or of a logger, such as `logger.info(...)`, a type, such as
+an annotation, an interface or a type alias, `as const`, a declaration file such as `index.d.ts`, a test file,
+and a file whose first comments say that it is generated.
 
 To skip the calls of another logger, or other code whose change no test can see, put a rule in a YAML file
 in `.mutants/skip/go/`:
@@ -595,6 +604,58 @@ exits 0. Write it in `.mutants/equivalent.yml`, with the reason:
   keeps the code that it got when it compiled. A program that a test starts through a port, such as with
   `System.cmd`, stays alive after the time limit of a mutant when it does not read its input, as after
   `mix test`. `--caller-gaps` looks at Go code only.
+
+## TypeScript and JavaScript
+
+`mutants` runs the tests of TypeScript and JavaScript code with vitest or jest.
+
+- **The files.** `mutants` changes the files with the extensions `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`,
+  `.mjs` and `.cjs`. It makes no mutant in a declaration file such as `index.d.ts`, in a test file
+  (`*.test.*`, `*.spec.*`, and each file in `__tests__` or `__mocks__`), or in a file whose first comments say
+  that it is generated.
+- **The project.** The project of a file is the nearest folder above it with `package.json`, for example a
+  package of a monorepo. The tests run in the folder of the project, so a repository can hold more than one
+  project, also a vitest project and a jest project. A file in no project gets NOT COVERED.
+- **The framework of a project.** A project uses vitest when its `package.json` names `vitest` in
+  `dependencies` or `devDependencies`, or when its folder holds a vitest config, such as `vitest.config.ts`. It
+  uses jest when its `package.json` names `jest` or has a `jest` key, or when its folder holds a jest config,
+  such as `jest.config.ts`. Each mutant of a project that names neither gets NOT COVERED. A project that names
+  both stops the run with exit 2: set `typescript.framework` in `.mutants.yml` to `vitest` or `jest`, and the
+  setting then gives the framework of each project.
+- **The binary of the framework.** `mutants` runs `node_modules/.bin/vitest` or `node_modules/.bin/jest` of
+  the project, or of the nearest folder above it, up to the root of the repository. So the project must have
+  its dependencies, for example from `npm install`. Without the binary, the run stops with exit 2.
+- **The config of the project.** vitest runs with the vitest config of the project, or with its vite config
+  when it has no vitest config. jest runs with the jest config of the project, from the `jest` key of
+  `package.json` or from a config file, also `jest.config.ts`, and with each `transform` of the config, or with
+  `babel-jest` when it has none. `mutants` writes its own config into a temp folder. That config loads the
+  config of the project, and changes only what the run needs. A vitest workspace, a vitest config with
+  `test.projects` and a jest config with `projects` stop the run with exit 2, because `mutants` does not run
+  more than one project from one config.
+- **The coverage.** `mutants` runs the tests of each project one time with the real code, with the coverage of
+  the changed files of the project, to find the statements and the functions that no test runs. vitest takes
+  the coverage from `@vitest/coverage-v8` or `@vitest/coverage-istanbul`, from the one that the project
+  installed. Without either, the run stops with exit 2. jest takes its coverage with babel, also when the
+  config of the project chooses `v8`. The coverage goes to a temp folder, so the `coverage` folder of the
+  project stays the same, and the thresholds of the project do not apply. When a test fails with the real
+  code, the run stops with exit 2, and the message names the project. A project with no test files gets NOT
+  COVERED.
+- **The tests of a mutant.** Each mutant runs each test of its project in one worker of the framework, and
+  stops at the first test file that fails. vitest gets the mutated source from a Vite plugin, and jest gets it
+  from a transformer that then calls the transformer of the project, so the file in the project does not
+  change. The run sets `CI=true` for vitest and `--ci` for jest, so a snapshot that the project does not hold
+  fails its test and gives no snapshot file.
+- **NOT VIABLE.** A mutant is NOT VIABLE when vitest cannot transform its file, or when jest cannot load a test
+  file because of a TypeScript error or because babel cannot parse its file. A mutant that throws when its module
+  loads is KILLED, also with a `SyntaxError`, such as one of `JSON.parse`.
+- **Types.** In a TypeScript file, `mutants` drops a change that the declared types show to be wrong, such as
+  an empty string in a function that returns a number. [docs/operators.md](operators.md#in-typescript) lists
+  these changes. A JavaScript file gets each change.
+- **Limits.** `mutants` runs the binary of the framework, not the `test` script of `package.json`. An option
+  that the script gives, such as `NODE_OPTIONS=--experimental-vm-modules` for jest with ES modules, must be in
+  the environment of `mutants`. jest measures the coverage only of the files under its `rootDir`, so each
+  mutant of a changed file outside `rootDir` runs, also when no test runs that file. `--caller-gaps` looks at
+  Go code only.
 
 ## Time limits
 

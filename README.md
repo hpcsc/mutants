@@ -4,7 +4,8 @@
 changed lines of your branch, and it runs your tests after each change. When the tests still pass,
 `mutants` shows the line and the change, so you know which test to add.
 
-- It works on Go, Python and Elixir code in a git repository. One run tests each language that your branch changes.
+- It works on Go, Python, Elixir, TypeScript and JavaScript code in a git repository. One run tests each
+  language that your branch changes.
 - It tests only the lines that your branch changes. A run then takes minutes, so you can run it before each
   review.
 - By default, it compares your work tree with the point where your branch left `origin/HEAD`. So it also
@@ -67,6 +68,9 @@ The test still passes, because no test uses an order of 100. This change is a mu
   coverage.py. [docs/usage.md](docs/usage.md#python) tells how `mutants` finds that environment.
 - for Elixir code: Elixir and Mix, and the dependencies of each Mix project, as `mix deps.get` gives them.
   [docs/usage.md](docs/usage.md#elixir) tells how `mutants` runs the tests.
+- for TypeScript and JavaScript code: Node.js, and the dependencies of each project, as `npm install` gives
+  them, with vitest or jest. A vitest project also needs `@vitest/coverage-v8` or `@vitest/coverage-istanbul`.
+  [docs/usage.md](docs/usage.md#typescript-and-javascript) tells how `mutants` runs the tests.
 
 Install the latest release of `mutants` with this script:
 
@@ -79,7 +83,8 @@ its options, and how to update `mutants`.
 
 ## Your first run
 
-1. Go to a git repository that holds Go, Python or Elixir code, and check out your branch.
+1. Go to a git repository that holds Go, Python, Elixir, TypeScript or JavaScript code, and check out your
+   branch.
 2. Run `mutants`:
 
    ```shell
