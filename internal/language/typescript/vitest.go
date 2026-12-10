@@ -15,8 +15,6 @@ import (
 //go:embed mutants.vitest.config.mjs
 var vitestWrapperConfig string
 
-const workspaceMarker = "MUTANTS_WORKSPACE"
-
 var (
 	coverageProviders = []string{"v8", "istanbul"}
 	vitestConfigs     = []string{"vitest.config.ts", "vitest.config.mts", "vitest.config.cts", "vitest.config.js", "vitest.config.mjs", "vitest.config.cjs"}
@@ -115,7 +113,6 @@ func (v vitest) notViable(results testResults) (string, bool) {
 	return "", false
 }
 
-// find gives the first of the files that the folder holds, and "" when it holds none.
 func (v vitest) find(folder string, files []string) string {
 	for _, file := range files {
 		if _, err := os.Stat(filepath.Join(folder, file)); err == nil {

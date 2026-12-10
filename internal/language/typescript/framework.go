@@ -2,49 +2,19 @@ package typescript
 
 import (
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/hpcsc/mutants/internal/process"
 )
 
-type tempFolder string
-
-func newTempFolder(prefix string) (tempFolder, error) {
-	folder, err := os.MkdirTemp("", prefix)
-	return tempFolder(folder), err
-}
-
-func (f tempFolder) remove() {
-	_ = os.RemoveAll(string(f))
-}
-
-func (f tempFolder) testResultsFile() string {
-	return filepath.Join(string(f), "results.json")
-}
-
-func (f tempFolder) cacheFolder() string {
-	return filepath.Join(string(f), "cache")
-}
-
-func (f tempFolder) coverageFolder() string {
-	return filepath.Join(string(f), "coverage")
-}
-
-func (f tempFolder) unmeasuredFile() string {
-	return filepath.Join(string(f), "unmeasured.json")
-}
+// workspaceMarker starts the error that each wrapper config throws for a config with more than one project.
+const workspaceMarker = "MUTANTS_WORKSPACE"
 
 // overlay pairs the original file of a mutant run with the file that holds its mutated source, which the run reads in
 // its place.
 type overlay struct {
 	OriginalPath string `json:"originalPath"`
 	MutatedPath  string `json:"mutatedPath"`
-}
-
-func (f tempFolder) mutated(original string) string {
-	return filepath.Join(string(f), "mutant", filepath.Base(original))
 }
 
 type framework interface {
