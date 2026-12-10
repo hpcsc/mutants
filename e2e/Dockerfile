@@ -25,13 +25,23 @@ RUN python3 -m venv /opt/venvs/with-coverage \
     && python3 -m venv /opt/venvs/without-coverage \
     && /opt/venvs/without-coverage/bin/pip install --quiet "pytest==${PYTEST_VERSION}"
 ENV E2E_PYTHON_VENV=/opt/venvs/with-coverage E2E_PYTHON_VENV_WITHOUT_COVERAGE=/opt/venvs/without-coverage
-# the node_modules that the TypeScript test repositories link to: globalSetup.ts installs it when this variable is not set
+# the node_modules that the TypeScript test repositories link to: globalSetup.ts installs each one when its variable is
+# not set
 ARG VITEST_VERSION=5.1.2
 RUN mkdir -p /opt/npm-installs/vitest \
     && cd /opt/npm-installs/vitest \
     && echo '{"private": true}' > package.json \
     && npm install --no-audit --no-fund --loglevel=error "vitest@${VITEST_VERSION}" "@vitest/coverage-v8@${VITEST_VERSION}"
-ENV E2E_VITEST_MODULES=/opt/npm-installs/vitest/node_modules
+ARG JEST_VERSION=30.5.2
+ARG TS_JEST_VERSION=29.4.15
+ARG JEST_TYPESCRIPT_VERSION=5.9.3
+ARG JEST_TYPES_VERSION=30.0.0
+RUN mkdir -p /opt/npm-installs/jest \
+    && cd /opt/npm-installs/jest \
+    && echo '{"private": true}' > package.json \
+    && npm install --no-audit --no-fund --loglevel=error "jest@${JEST_VERSION}" "ts-jest@${TS_JEST_VERSION}" \
+        "typescript@${JEST_TYPESCRIPT_VERSION}" "@types/jest@${JEST_TYPES_VERSION}"
+ENV E2E_VITEST_MODULES=/opt/npm-installs/vitest/node_modules E2E_JEST_MODULES=/opt/npm-installs/jest/node_modules
 COPY --from=builder /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local
 # the platform package of ast-grep holds the binary, so it needs no install script

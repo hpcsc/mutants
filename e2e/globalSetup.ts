@@ -9,6 +9,7 @@ const venvs: Record<string, string[]> = {
 
 const npmInstalls: Record<string, string[]> = {
   E2E_VITEST_MODULES: ['vitest@5.1.2', '@vitest/coverage-v8@5.1.2'],
+  E2E_JEST_MODULES: ['jest@30.5.2', 'ts-jest@29.4.15', 'typescript@5.9.3', '@types/jest@30.0.0'],
 }
 
 export default function setup(): void {

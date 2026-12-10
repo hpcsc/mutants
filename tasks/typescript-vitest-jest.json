@@ -308,7 +308,7 @@
     },
     {
       "n": 13,
-      "done": false,
+      "done": true,
       "title": "Test jest projects end to end",
       "language": "TypeScript",
       "testable": true,

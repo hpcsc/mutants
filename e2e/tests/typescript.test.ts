@@ -5,13 +5,17 @@ import { maxSource, maxTest } from '../fixtures'
 import {
   git,
   goRepository,
+  jestManifest,
+  jestModules,
+  jestRepository,
   runCli,
   runMutants,
   scratchDir,
-  typescriptRepository,
+  transpileOnlyTypeScriptConfig,
   verdicts,
   vitestManifest,
   vitestModules,
+  vitestRepository,
   writeFiles,
 } from '../testUtils'
 
@@ -74,9 +78,9 @@ test('total', () => {
 
 describe('mutants run on TypeScript with vitest', { timeout: 240_000 }, () => {
   it('a swap of two properties lives when the test uses two equal values, and dies when they differ', async () => {
-    const equal = typescriptRepository()
+    const equal = vitestRepository()
     writeFiles(equal, { 'src/totals.js': totals, 'test/totals.test.ts': totalsTest(5, 5) })
-    const different = typescriptRepository()
+    const different = vitestRepository()
     writeFiles(different, { 'src/totals.js': totals, 'test/totals.test.ts': totalsTest(5, 3) })
 
     const lives = await runMutants(equal, ['--base', 'HEAD', '--operators', 'NAMED_VALUE_SWAP'])
@@ -87,7 +91,7 @@ describe('mutants run on TypeScript with vitest', { timeout: 240_000 }, () => {
   })
 
   it('in a branch that no test enters, BRANCH_IF is not covered', async () => {
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, {
       'src/accounts.ts': "export function load(account: number): number {\n  if (account < 0) {\n    throw new Error('negative')\n  }\n  return account\n}\n",
       'test/accounts.test.ts': "import { expect, test } from 'vitest'\nimport { load } from '../src/accounts'\n\ntest('load', () => {\n  expect(load(1)).toBe(1)\n})\n",
@@ -99,9 +103,9 @@ describe('mutants run on TypeScript with vitest', { timeout: 240_000 }, () => {
   })
 
   it('stopping a loop after its first item lives when the test has one item, and dies when it has two', async () => {
-    const one = typescriptRepository()
+    const one = vitestRepository()
     writeFiles(one, { 'src/total.ts': total, 'test/total.test.ts': totalTest([3]) })
-    const two = typescriptRepository()
+    const two = vitestRepository()
     writeFiles(two, { 'src/total.ts': total, 'test/total.test.ts': totalTest([3, 4]) })
 
     const lives = await runMutants(one, ['--base', 'HEAD', '--operators', 'BREAK_AT_END'])
@@ -112,7 +116,7 @@ describe('mutants run on TypeScript with vitest', { timeout: 240_000 }, () => {
   })
 
   it('a proposal that does not parse is not viable, and rerun of it exits 1', async () => {
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, {
       'src/discount.ts': discount,
       'test/discount.test.ts': discountTest,
@@ -129,7 +133,7 @@ describe('mutants run on TypeScript with vitest', { timeout: 240_000 }, () => {
 
   it('an endless loop times out, and no process that a test of a mutant starts stays alive', async () => {
     const pids = join(scratchDir(), 'children.pid')
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, {
       'src/count.ts': 'export function count(n: number): number {\n  let c = 0\n  let i = 0\n  while (i < n) {\n    c = c + 1\n    i += 1\n  }\n  return c\n}\n',
       'test/count.test.ts': `import { spawn } from 'node:child_process'
@@ -154,7 +158,7 @@ test('count', () => {
   })
 
   it('runs the mutants of an untracked file, and leaves git status as it was', async () => {
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, { 'src/discount.ts': discount, 'test/discount.test.ts': discountTest })
     const before = git(dir, 'status', '--porcelain', '--ignored')
 
@@ -165,7 +169,7 @@ test('count', () => {
   })
 
   it('tests that fail with the real code stop the run with exit 2, and the message names the project', async () => {
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, { 'src/discount.ts': discount, 'test/discount.test.ts': discountTest.replace('toBe(10)', 'toBe(11)') })
 
     const result = await runCli(dir, ['run', '--base', 'HEAD'])
@@ -175,7 +179,7 @@ test('count', () => {
   })
 
   it('runs the tests of the project of a file in its own folder, with the vitest of a folder above it', async () => {
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, {
       'packages/shop/package.json': vitestManifest,
       'packages/shop/src/discount.ts': discount,
@@ -188,7 +192,7 @@ test('count', () => {
   })
 
   it('runs the mutants of a JavaScript file and of a .tsx file', async () => {
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, {
       'src/cents.js': 'export function cents(amount) {\n  return Math.round(amount * 100)\n}\n',
       'src/badge.tsx': `/** @jsxRuntime classic */
@@ -225,7 +229,7 @@ test('badge', () => {
   })
 
   it('makes no mutant in a console call or in a type', async () => {
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, {
       'src/level.ts': "type Level = 1 | 2\n\nexport function level(n: Level): number {\n  console.log('level', n + 1)\n  return n + 3\n}\n",
       'test/level.test.ts': "import { expect, test } from 'vitest'\nimport { level } from '../src/level'\n\ntest('level', () => {\n  expect(level(1)).toBe(4)\n})\n",
@@ -236,8 +240,20 @@ test('badge', () => {
     expect(verdicts(mutants)).toEqual(['INTEGER_INCREMENT 3 KILLED'])
   })
 
+  it('a typescript.framework that mutants does not run stops run and rerun with exit 2, and the message names the frameworks that it runs', async () => {
+    const dir = vitestRepository({ '.mutants.yml': 'typescript:\n  framework: mocha\n' })
+    writeFiles(dir, { 'src/discount.ts': discount, 'test/discount.test.ts': discountTest })
+
+    const run = await runCli(dir, ['run', '--base', 'HEAD'])
+    const rerun = await runCli(dir, ['rerun', 'src/discount.ts:discount:CONDITIONALS_BOUNDARY#1'])
+
+    expect([run.status, rerun.status]).toEqual([2, 2])
+    expect(run.stderr).toContain('typescript.framework is mocha, and mutants runs jest or vitest')
+    expect(rerun.stderr).toContain('typescript.framework is mocha, and mutants runs jest or vitest')
+  })
+
   it('rerun gives a TypeScript mutant the verdict of the run, and exits 10 when it lives', async () => {
-    const dir = typescriptRepository()
+    const dir = vitestRepository()
     writeFiles(dir, { 'src/discount.ts': discount, 'test/discount.test.ts': discountTest.replace('discount(100)', 'discount(150)') })
     const { mutants } = await runMutants(dir, ['--base', 'HEAD', '--operators', 'CONDITIONALS_BOUNDARY'])
 
@@ -246,6 +262,118 @@ test('badge', () => {
     expect(verdicts(mutants)).toEqual(['CONDITIONALS_BOUNDARY total >= 100 LIVED'])
     expect(rerun.status).toBe(10)
     expect(rerun.stdout).toContain('LIVED: src/discount.ts:2 CONDITIONALS_BOUNDARY')
+  })
+})
+
+const jestDiscountTest = `import { discount } from '../src/discount'
+
+test('low', () => {
+  expect(discount(50)).toBe(0)
+})
+
+test('edge', () => {
+  expect(discount(100)).toBe(10)
+})
+`
+
+// commonJSTotals is JavaScript that jest loads with no transform, because the ts-jest preset transforms only
+// TypeScript.
+const commonJSTotals = `function summarise(paid, owed) {
+  return {
+    paid: paid, // what the customer paid
+    owed: owed,
+  }
+}
+
+module.exports = { summarise }
+`
+
+function jestTotalsTest(paid: number, owed: number): string {
+  return `import { summarise } from '../src/totals'
+
+test('summarise', () => {
+  expect(summarise(${paid}, ${owed})).toEqual({ paid: ${paid}, owed: ${owed} })
+})
+`
+}
+
+describe('mutants run on TypeScript with jest', { timeout: 240_000 }, () => {
+  it('a swap of two properties lives when the test uses two equal values, and dies when they differ', async () => {
+    const equal = jestRepository()
+    writeFiles(equal, { 'src/totals.js': commonJSTotals, 'test/totals.test.ts': jestTotalsTest(5, 5) })
+    const different = jestRepository()
+    writeFiles(different, { 'src/totals.js': commonJSTotals, 'test/totals.test.ts': jestTotalsTest(5, 3) })
+
+    const lives = await runMutants(equal, ['--base', 'HEAD', '--operators', 'NAMED_VALUE_SWAP'])
+    const dies = await runMutants(different, ['--base', 'HEAD', '--operators', 'NAMED_VALUE_SWAP'])
+
+    expect(lives.mutants.map((m) => m.status)).toEqual(['LIVED'])
+    expect(dies.mutants.map((m) => m.status)).toEqual(['KILLED'])
+  })
+
+  it('in a branch that no test enters, BRANCH_IF is not covered', async () => {
+    const dir = jestRepository()
+    writeFiles(dir, {
+      'src/accounts.ts': "export function load(account: number): number {\n  if (account < 0) {\n    throw new Error('negative')\n  }\n  return account\n}\n",
+      'test/accounts.test.ts': "import { load } from '../src/accounts'\n\ntest('load', () => {\n  expect(load(1)).toBe(1)\n})\n",
+    })
+
+    const { mutants } = await runMutants(dir, ['--base', 'HEAD', '--operators', 'BRANCH_IF'])
+
+    expect(verdicts(mutants)).toEqual(["BRANCH_IF throw new Error('negative') NOT COVERED"])
+  })
+
+  it('runs the mutants of an untracked file, and leaves git status as it was', async () => {
+    const dir = jestRepository()
+    writeFiles(dir, { 'src/discount.ts': discount, 'test/discount.test.ts': jestDiscountTest })
+    const before = git(dir, 'status', '--porcelain', '--ignored')
+
+    const { mutants } = await runMutants(dir, ['--base', 'HEAD', '--operators', 'CONDITIONALS_BOUNDARY'])
+
+    expect(verdicts(mutants)).toEqual(['CONDITIONALS_BOUNDARY total >= 100 KILLED'])
+    expect(git(dir, 'status', '--porcelain', '--ignored')).toBe(before)
+  })
+
+  it('tests that fail with the real code stop the run with exit 2, and the message names the project', async () => {
+    const dir = jestRepository()
+    writeFiles(dir, { 'src/discount.ts': discount, 'test/discount.test.ts': jestDiscountTest.replace('toBe(10)', 'toBe(11)') })
+
+    const result = await runCli(dir, ['run', '--base', 'HEAD'])
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('the tests of the jest project in . fail with the real code')
+  })
+
+  it('rerun gives a TypeScript mutant the verdict of the run, and exits 10 when it lives', async () => {
+    const dir = jestRepository()
+    writeFiles(dir, { 'src/discount.ts': discount, 'test/discount.test.ts': jestDiscountTest.replace('discount(100)', 'discount(150)') })
+    const { mutants } = await runMutants(dir, ['--base', 'HEAD', '--operators', 'CONDITIONALS_BOUNDARY'])
+
+    const rerun = await runCli(dir, ['rerun', mutants[0].id])
+
+    expect(verdicts(mutants)).toEqual(['CONDITIONALS_BOUNDARY total >= 100 LIVED'])
+    expect(rerun.status).toBe(10)
+    expect(rerun.stdout).toContain('LIVED: src/discount.ts:2 CONDITIONALS_BOUNDARY')
+  })
+})
+
+describe('mutants run on a vitest project and a jest project', { timeout: 240_000 }, () => {
+  it('gives the mutants of each project the verdict of its own tests in one run', async () => {
+    const dir = vitestRepository({ 'package.json': '{"private": true}\n' })
+    writeFiles(dir, {
+      'web/package.json': vitestManifest,
+      'web/src/discount.ts': discount,
+      'web/test/discount.test.ts': discountTest,
+      'api/package.json': jestManifest,
+      'api/tsconfig.json': transpileOnlyTypeScriptConfig,
+      'api/src/discount.ts': discount,
+      'api/test/discount.test.ts': jestDiscountTest.replace('discount(100)', 'discount(150)'),
+    })
+    symlinkSync(jestModules(), join(dir, 'api', 'node_modules'))
+
+    const { mutants } = await runMutants(dir, ['--base', 'HEAD', '--operators', 'CONDITIONALS_BOUNDARY'])
+
+    expect(mutants.map((m) => `${m.file} ${m.status}`)).toEqual(['api/src/discount.ts LIVED', 'web/src/discount.ts KILLED'])
   })
 })
 

@@ -698,12 +698,12 @@ folder of the user (a destructive write into the work tree)
 vitest project and a jest project.
 
 **Acceptance Criteria:**
-- [ ] `e2e/testUtils.ts` makes a git repository with a TypeScript project that uses jest, from one install of
+- [x] `e2e/testUtils.ts` makes a git repository with a TypeScript project that uses jest, from one install of
       pinned packages that `globalSetup.ts` and `e2e/Dockerfile` make
-- [ ] `e2e/tests/typescript.test.ts` checks, against jest fixtures: a swap that lives with equal values and
+- [x] `e2e/tests/typescript.test.ts` checks, against jest fixtures: a swap that lives with equal values and
       dies with different values; a branch that no test enters; a red suite that exits 2; an untracked file
       with `git status --porcelain --ignored` the same after the run; and `rerun` with the verdict of the run
-- [ ] A repository with a vitest project and a jest project gets the verdicts of each in one run
+- [x] A repository with a vitest project and a jest project gets the verdicts of each in one run
 
 **Affected Files/Modules:**
 - `e2e/testUtils.ts`, `e2e/globalSetup.ts`, `e2e/Dockerfile` — the jest install

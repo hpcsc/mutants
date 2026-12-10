@@ -138,18 +138,28 @@ export const mixProject = 'defmodule Shop.MixProject do\n  use Mix.Project\n\n  
 
 export const vitestManifest = '{"private": true, "type": "module", "devDependencies": {"vitest": "5.1.2", "@vitest/coverage-v8": "5.1.2"}}\n'
 
-// typescriptRepository makes a git repository with a vitest project in its root, whose node_modules links to the one
-// install of the fixtures.
-export function typescriptRepository(files: Record<string, string> = {}, dir = scratchDir()): string {
+export const jestManifest = '{"private": true, "devDependencies": {"jest": "30.5.2"}, "jest": {"preset": "ts-jest"}}\n'
+
+export const transpileOnlyTypeScriptConfig = '{"compilerOptions": {"esModuleInterop": true, "isolatedModules": true}}\n'
+
+export function vitestRepository(files: Record<string, string> = {}, dir = scratchDir()): string {
+  return nodeRepository(vitestModules(), { 'package.json': vitestManifest, ...files }, dir)
+}
+
+export function jestRepository(files: Record<string, string> = {}, dir = scratchDir()): string {
+  return nodeRepository(jestModules(), { 'package.json': jestManifest, 'tsconfig.json': transpileOnlyTypeScriptConfig, ...files }, dir)
+}
+
+function nodeRepository(modules: string, files: Record<string, string>, dir: string): string {
   mkdirSync(dir, { recursive: true })
   git(dir, 'init', '--quiet', '--initial-branch=main')
   git(dir, 'config', 'user.email', 'e2e@example.com')
   git(dir, 'config', 'user.name', 'e2e')
   git(dir, 'config', 'commit.gpgsign', 'false')
-  writeFiles(dir, { 'package.json': vitestManifest, '.gitignore': 'node_modules\n', ...files })
+  writeFiles(dir, { '.gitignore': 'node_modules\n', ...files })
   git(dir, 'add', '--all')
   git(dir, 'commit', '--quiet', '--message', 'start')
-  symlinkSync(vitestModules(), join(dir, 'node_modules'))
+  symlinkSync(modules, join(dir, 'node_modules'))
   return dir
 }
 
@@ -157,6 +167,14 @@ export function vitestModules(): string {
   const modules = process.env.E2E_VITEST_MODULES
   if (!modules) {
     throw new Error('E2E_VITEST_MODULES environment variable is required. globalSetup.ts sets it.')
+  }
+  return modules
+}
+
+export function jestModules(): string {
+  const modules = process.env.E2E_JEST_MODULES
+  if (!modules) {
+    throw new Error('E2E_JEST_MODULES environment variable is required. globalSetup.ts sets it.')
   }
   return modules
 }

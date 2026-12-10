@@ -9,7 +9,7 @@ import {
   type ReportedMutant,
   runMutants,
   scratchDir,
-  typescriptRepository,
+  vitestRepository,
   writeFiles,
 } from '../testUtils'
 
@@ -444,7 +444,7 @@ describe('the mutants of a project with no tests, with each operator', () => {
   })
 
   it('in TypeScript and JavaScript are the ones in the stored list, and each mutant of the TypeScript file passes tsc --strict', async () => {
-    const dir = typescriptRepository({ 'package.json': '{"private": true}\n' })
+    const dir = vitestRepository({ 'package.json': '{"private": true}\n' })
     writeFiles(dir, { 'src/shop.ts': typescriptShop, 'src/format.js': javascriptFormat })
 
     const { mutants } = await runMutants(dir, ['--base', 'HEAD', ...allOperators])
