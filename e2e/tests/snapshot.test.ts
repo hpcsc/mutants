@@ -1,5 +1,17 @@
+import { spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { elixirRepository, goRepository, pythonRepository, type ReportedMutant, runMutants, writeFiles } from '../testUtils'
+import {
+  elixirRepository,
+  goRepository,
+  pythonRepository,
+  type ReportedMutant,
+  runMutants,
+  scratchDir,
+  typescriptRepository,
+  writeFiles,
+} from '../testUtils'
 
 const goShop = `package shop
 
@@ -286,6 +298,89 @@ const elixirShop = `defmodule Shop.Order do
 end
 `
 
+const typescriptShop = `export interface Line {
+  price: number
+  quantity: number
+}
+
+export type Kind = 'retail' | 'trade'
+
+export const LIMIT = 100
+
+export class Cart {
+  lines: Line[] = []
+
+  add(line: Line): void {
+    if (line.quantity <= 0) {
+      throw new Error('a line needs a quantity', { cause: line })
+    }
+    console.log('add', line.price + 1)
+    this.lines.push(line)
+  }
+
+  total(): number {
+    let sum = 0
+    for (const line of this.lines) {
+      sum += line.price * line.quantity
+    }
+    return sum
+  }
+
+  isEmpty(): boolean {
+    return this.lines.length === 0
+  }
+}
+
+export function discount(total: number, kind: Kind): number {
+  if (total >= LIMIT && kind !== 'trade') {
+    return 10
+  } else if (total > 50 || kind === 'trade') {
+    return 5
+  }
+  return 0
+}
+
+export async function label(name: string): Promise<string> {
+  const trimmed = name.trimStart().toUpperCase()
+  return trimmed.startsWith('VIP') ? trimmed : \`\${trimmed}!\`
+}
+
+export function summary(cart: Cart): { count: number; empty: boolean } {
+  return { count: cart.lines.length, empty: cart.isEmpty() }
+}
+
+export function rank(scores: number[]): number {
+  const best = Math.max(...scores)
+  let position = 0
+  while (position < scores.length) {
+    if (!(scores[position] < best)) {
+      break
+    }
+    position++
+  }
+  switch (position) {
+    case 0:
+      return -1
+    default:
+      return position
+  }
+}
+`
+
+const javascriptFormat = `export function cents(amount) {
+  return Math.round(amount * 100)
+}
+
+export const defaults = { currency: 'AUD', digits: 2 }
+
+export function money(amount, options = defaults) {
+  if (!options.currency) {
+    throw new Error('no currency')
+  }
+  return options.currency + ' ' + (amount / 100).toFixed(options.digits)
+}
+`
+
 const allOperators = ['--operators=+ARGUMENT_EMPTY,+ERROR_CAUSE_REMOVE,+CONDITION_TRUE']
 
 function listing(mutants: ReportedMutant[]): string {
@@ -295,6 +390,29 @@ function listing(mutants: ReportedMutant[]): string {
       return `${m.id} ${m.line}:${m.column} ${m.status}${inside}\n  ${JSON.stringify(m.original)} -> ${JSON.stringify(m.replacement)}\n`
     })
     .join('')
+}
+
+function typeErrors(source: string, mutants: ReportedMutant[]): string[] {
+  const dir = scratchDir()
+  const lines = source.split('\n')
+  const files = mutants.map((m, index) => {
+    const offset = lines.slice(0, m.line - 1).join('\n').length + (m.line > 1 ? 1 : 0) + m.column - 1
+    expect(source.slice(offset, offset + m.original.length)).toBe(m.original)
+    const file = join(dir, `mutant${index}.ts`)
+    writeFileSync(file, source.slice(0, offset) + m.replacement + source.slice(offset + m.original.length))
+    return file
+  })
+  const tsc = resolve(import.meta.dirname, '../node_modules/.bin/tsc')
+  const checked = spawnSync(tsc, ['--noEmit', '--strict', '--target', 'es2022', '--lib', 'es2022,dom', ...files], { cwd: dir, encoding: 'utf8' })
+  expect(checked.error).toBeUndefined()
+  const errors = checked.stdout.split('\n').filter((line) => line.includes('error TS'))
+  if (errors.length === 0) {
+    expect(checked.status, checked.stderr).toBe(0)
+  }
+  return errors.map((line) => {
+    const index = /mutant(\d+)\.ts/.exec(line)?.[1]
+    return `${index === undefined ? 'tsc' : mutants[Number(index)].id}: ${line.replace(/^.*?error /, 'error ')}`
+  })
 }
 
 describe('the mutants of a project with no tests, with each operator', () => {
@@ -323,5 +441,15 @@ describe('the mutants of a project with no tests, with each operator', () => {
     const { mutants } = await runMutants(dir, ['--base', 'HEAD', ...allOperators])
 
     await expect(listing(mutants)).toMatchFileSnapshot('./__snapshots__/elixir-mutants.txt')
+  })
+
+  it('in TypeScript and JavaScript are the ones in the stored list, and each mutant of the TypeScript file passes tsc --strict', async () => {
+    const dir = typescriptRepository({ 'package.json': '{"private": true}\n' })
+    writeFiles(dir, { 'src/shop.ts': typescriptShop, 'src/format.js': javascriptFormat })
+
+    const { mutants } = await runMutants(dir, ['--base', 'HEAD', ...allOperators])
+
+    await expect(listing(mutants)).toMatchFileSnapshot('./__snapshots__/typescript-mutants.txt')
+    expect(typeErrors(typescriptShop, mutants.filter((m) => m.file === 'src/shop.ts'))).toEqual([])
   })
 })

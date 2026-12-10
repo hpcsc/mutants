@@ -25,6 +25,13 @@ RUN python3 -m venv /opt/venvs/with-coverage \
     && python3 -m venv /opt/venvs/without-coverage \
     && /opt/venvs/without-coverage/bin/pip install --quiet "pytest==${PYTEST_VERSION}"
 ENV E2E_PYTHON_VENV=/opt/venvs/with-coverage E2E_PYTHON_VENV_WITHOUT_COVERAGE=/opt/venvs/without-coverage
+# the node_modules that the TypeScript test repositories link to: globalSetup.ts installs it when this variable is not set
+ARG VITEST_VERSION=5.1.2
+RUN mkdir -p /opt/npm-installs/vitest \
+    && cd /opt/npm-installs/vitest \
+    && echo '{"private": true}' > package.json \
+    && npm install --no-audit --no-fund --loglevel=error "vitest@${VITEST_VERSION}" "@vitest/coverage-v8@${VITEST_VERSION}"
+ENV E2E_VITEST_MODULES=/opt/npm-installs/vitest/node_modules
 COPY --from=builder /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local
 # the platform package of ast-grep holds the binary, so it needs no install script

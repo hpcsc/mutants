@@ -1,0 +1,178 @@
+src/format.js:cents:RETURN_EMPTY#1 2:10 NOT COVERED
+  "Math.round(amount * 100)" -> "undefined"
+src/format.js:cents:ARGUMENT_EMPTY#1 2:21 NOT COVERED
+  "amount * 100" -> "undefined"
+src/format.js:cents:ARITHMETIC_BASE#1 2:21 NOT COVERED
+  "amount * 100" -> "amount / 100"
+src/format.js:cents:INTEGER_DECREMENT#1 2:30 NOT COVERED
+  "100" -> "(100-1)"
+src/format.js:cents:INTEGER_INCREMENT#1 2:30 NOT COVERED
+  "100" -> "(100+1)"
+src/format.js:defaults:NAMED_VALUE_REMOVE#1 5:27 NOT COVERED
+  "currency: 'AUD'," -> ""
+src/format.js:defaults:NAMED_VALUE_SWAP#1 5:37 NOT COVERED
+  "'AUD', digits: 2" -> "2, digits: 'AUD'"
+src/format.js:defaults:NAMED_VALUE_REMOVE#2 5:44 NOT COVERED
+  "digits: 2" -> ""
+src/format.js:defaults:INTEGER_DECREMENT#1 5:52 NOT COVERED
+  "2" -> "(2-1)"
+src/format.js:defaults:INTEGER_INCREMENT#1 5:52 NOT COVERED
+  "2" -> "(2+1)"
+src/format.js:money:CONDITION_TRUE#1 8:6 NOT COVERED
+  "(!options.currency)" -> "(true)"
+src/format.js:money:REMOVE_LOGICAL_NOT#1 8:7 NOT COVERED
+  "!options.currency" -> "options.currency"
+src/format.js:money:BRANCH_IF#1 9:5 NOT COVERED
+  "throw new Error('no currency')" -> ""
+src/format.js:money:ERROR_REMOVE#1 9:5 NOT COVERED
+  "throw new Error('no currency')" -> "return;"
+src/format.js:money:ARGUMENT_EMPTY#1 9:21 NOT COVERED
+  "'no currency'" -> "undefined"
+src/format.js:money:RETURN_EMPTY#1 11:10 NOT COVERED
+  "options.currency + ' ' + (amount / 100).toFixed(options.digits)" -> "undefined"
+src/format.js:money:ARITHMETIC_BASE#1 11:36 NOT COVERED
+  "amount / 100" -> "amount * 100"
+src/format.js:money:INTEGER_DECREMENT#1 11:45 NOT COVERED
+  "100" -> "(100-1)"
+src/format.js:money:INTEGER_INCREMENT#1 11:45 NOT COVERED
+  "100" -> "(100+1)"
+src/format.js:money:ARGUMENT_EMPTY#2 11:58 NOT COVERED
+  "options.digits" -> "undefined"
+src/shop.ts:LIMIT:INTEGER_DECREMENT#1 8:22 NOT COVERED
+  "100" -> "(100-1)"
+src/shop.ts:LIMIT:INTEGER_INCREMENT#1 8:22 NOT COVERED
+  "100" -> "(100+1)"
+src/shop.ts:Cart.add:CONDITION_TRUE#1 14:8 NOT COVERED
+  "(line.quantity <= 0)" -> "(true)"
+src/shop.ts:Cart.add:CONDITIONALS_BOUNDARY#1 14:9 NOT COVERED
+  "line.quantity <= 0" -> "line.quantity < 0"
+src/shop.ts:Cart.add:CONDITIONALS_NEGATION#1 14:9 NOT COVERED
+  "line.quantity <= 0" -> "line.quantity > 0"
+src/shop.ts:Cart.add:INTEGER_INCREMENT#1 14:26 NOT COVERED
+  "0" -> "(0+1)"
+src/shop.ts:Cart.add:BRANCH_IF#1 15:7 NOT COVERED
+  "throw new Error('a line needs a quantity', { cause: line })" -> ""
+src/shop.ts:Cart.add:ERROR_REMOVE#1 15:7 NOT COVERED
+  "throw new Error('a line needs a quantity', { cause: line })" -> "return;"
+src/shop.ts:Cart.add:ERROR_CAUSE_REMOVE#1 15:13 NOT COVERED
+  "new Error('a line needs a quantity', { cause: line })" -> "new Error('a line needs a quantity')"
+src/shop.ts:Cart.add:STATEMENT_REMOVE#1 18:5 NOT COVERED
+  "this.lines.push(line)" -> ";"
+src/shop.ts:Cart.total:INTEGER_DECREMENT#1 22:15 NOT COVERED
+  "0" -> "(0-1)"
+src/shop.ts:Cart.total:INTEGER_INCREMENT#1 22:15 NOT COVERED
+  "0" -> "(0+1)"
+src/shop.ts:Cart.total:BREAK_AT_END#1 24:7 NOT COVERED
+  "sum += line.price * line.quantity" -> "sum += line.price * line.quantity\n      break"
+src/shop.ts:Cart.total:BREAK_AT_START#1 24:7 NOT COVERED
+  "sum += line.price * line.quantity" -> "break\n      sum += line.price * line.quantity"
+src/shop.ts:Cart.total:INCREMENT_DECREMENT#1 24:7 NOT COVERED
+  "sum += line.price * line.quantity" -> "sum -= line.price * line.quantity"
+src/shop.ts:Cart.total:ARITHMETIC_BASE#1 24:14 NOT COVERED
+  "line.price * line.quantity" -> "line.price / line.quantity"
+src/shop.ts:Cart.total:RETURN_EMPTY#1 26:12 NOT COVERED
+  "sum" -> "0"
+src/shop.ts:Cart.isEmpty:CONDITIONALS_NEGATION#1 30:12 NOT COVERED
+  "this.lines.length === 0" -> "this.lines.length !== 0"
+src/shop.ts:Cart.isEmpty:RETURN_EMPTY#1 30:12 NOT COVERED
+  "this.lines.length === 0" -> "false"
+src/shop.ts:Cart.isEmpty:RETURN_TRUE#1 30:12 NOT COVERED
+  "this.lines.length === 0" -> "true"
+src/shop.ts:Cart.isEmpty:INTEGER_DECREMENT#1 30:34 NOT COVERED
+  "0" -> "(0-1)"
+src/shop.ts:Cart.isEmpty:INTEGER_INCREMENT#1 30:34 NOT COVERED
+  "0" -> "(0+1)"
+src/shop.ts:discount:CONDITIONALS_BOUNDARY#1 35:7 NOT COVERED
+  "total >= LIMIT" -> "total > LIMIT"
+src/shop.ts:discount:CONDITIONALS_NEGATION#1 35:7 NOT COVERED
+  "total >= LIMIT" -> "total < LIMIT"
+src/shop.ts:discount:EXPRESSION_REMOVE#1 35:7 NOT COVERED
+  "total >= LIMIT && kind !== 'trade'" -> "true && kind !== 'trade'"
+src/shop.ts:discount:EXPRESSION_REMOVE#2 35:7 NOT COVERED
+  "total >= LIMIT && kind !== 'trade'" -> "total >= LIMIT && true"
+src/shop.ts:discount:INVERT_LOGICAL#1 35:7 NOT COVERED
+  "total >= LIMIT && kind !== 'trade'" -> "total >= LIMIT || kind !== 'trade'"
+src/shop.ts:discount:CONDITIONALS_NEGATION#2 35:25 NOT COVERED
+  "kind !== 'trade'" -> "kind === 'trade'"
+src/shop.ts:discount:BRANCH_IF#1 36:5 NOT COVERED
+  "return 10" -> ""
+src/shop.ts:discount:INTEGER_DECREMENT#1 36:12 NOT COVERED
+  "10" -> "(10-1)"
+src/shop.ts:discount:INTEGER_INCREMENT#1 36:12 NOT COVERED
+  "10" -> "(10+1)"
+src/shop.ts:discount:RETURN_EMPTY#1 36:12 NOT COVERED
+  "10" -> "0"
+src/shop.ts:discount:CONDITION_TRUE#1 37:13 NOT COVERED
+  "(total > 50 || kind === 'trade')" -> "(true)"
+src/shop.ts:discount:CONDITIONALS_BOUNDARY#2 37:14 NOT COVERED
+  "total > 50" -> "total >= 50"
+src/shop.ts:discount:CONDITIONALS_NEGATION#3 37:14 NOT COVERED
+  "total > 50" -> "total <= 50"
+src/shop.ts:discount:EXPRESSION_REMOVE#3 37:14 NOT COVERED
+  "total > 50 || kind === 'trade'" -> "false || kind === 'trade'"
+src/shop.ts:discount:EXPRESSION_REMOVE#4 37:14 NOT COVERED
+  "total > 50 || kind === 'trade'" -> "total > 50 || false"
+src/shop.ts:discount:INVERT_LOGICAL#2 37:14 NOT COVERED
+  "total > 50 || kind === 'trade'" -> "total > 50 && kind === 'trade'"
+src/shop.ts:discount:INTEGER_INCREMENT#2 37:22 NOT COVERED
+  "50" -> "(50+1)"
+src/shop.ts:discount:CONDITIONALS_NEGATION#4 37:28 NOT COVERED
+  "kind === 'trade'" -> "kind !== 'trade'"
+src/shop.ts:discount:BRANCH_IF#2 38:5 NOT COVERED
+  "return 5" -> ""
+src/shop.ts:discount:INTEGER_DECREMENT#2 38:12 NOT COVERED
+  "5" -> "(5-1)"
+src/shop.ts:discount:INTEGER_INCREMENT#3 38:12 NOT COVERED
+  "5" -> "(5+1)"
+src/shop.ts:discount:RETURN_EMPTY#2 38:12 NOT COVERED
+  "5" -> "0"
+src/shop.ts:discount:INTEGER_DECREMENT#3 40:10 NOT COVERED
+  "0" -> "(0-1)"
+src/shop.ts:discount:INTEGER_INCREMENT#4 40:10 NOT COVERED
+  "0" -> "(0+1)"
+src/shop.ts:label:INVERT_CALL#1 44:24 NOT COVERED
+  "trimStart" -> "trimEnd"
+src/shop.ts:label:INVERT_CALL#2 44:36 NOT COVERED
+  "toUpperCase" -> "toLowerCase"
+src/shop.ts:label:RETURN_EMPTY#1 45:10 NOT COVERED
+  "trimmed.startsWith('VIP') ? trimmed : `${trimmed}!`" -> "\"\""
+src/shop.ts:label:INVERT_CALL#3 45:18 NOT COVERED
+  "startsWith" -> "endsWith"
+src/shop.ts:rank:INVERT_CALL#1 53:16 NOT COVERED
+  "Math.max" -> "Math.min"
+src/shop.ts:rank:INTEGER_DECREMENT#1 54:18 NOT COVERED
+  "0" -> "(0-1)"
+src/shop.ts:rank:INTEGER_INCREMENT#1 54:18 NOT COVERED
+  "0" -> "(0+1)"
+src/shop.ts:rank:CONDITIONALS_BOUNDARY#1 55:10 NOT COVERED
+  "position < scores.length" -> "position <= scores.length"
+src/shop.ts:rank:CONDITIONALS_NEGATION#1 55:10 NOT COVERED
+  "position < scores.length" -> "position >= scores.length"
+src/shop.ts:rank:CONDITION_TRUE#1 56:8 NOT COVERED
+  "(!(scores[position] < best))" -> "(true)"
+src/shop.ts:rank:REMOVE_LOGICAL_NOT#1 56:9 NOT COVERED
+  "!(scores[position] < best)" -> "(scores[position] < best)"
+src/shop.ts:rank:CONDITIONALS_BOUNDARY#2 56:11 NOT COVERED
+  "scores[position] < best" -> "scores[position] <= best"
+src/shop.ts:rank:CONDITIONALS_NEGATION#2 56:11 NOT COVERED
+  "scores[position] < best" -> "scores[position] >= best"
+src/shop.ts:rank:BRANCH_IF#1 57:7 NOT COVERED
+  "break" -> ""
+src/shop.ts:rank:BREAK_AT_END#1 59:5 NOT COVERED
+  "position++" -> "position++\n    break"
+src/shop.ts:rank:INCREMENT_DECREMENT#1 59:5 NOT COVERED
+  "position++" -> "position--"
+src/shop.ts:rank:INTEGER_DECREMENT#2 62:10 NOT COVERED
+  "0" -> "(0-1)"
+src/shop.ts:rank:INTEGER_INCREMENT#2 62:10 NOT COVERED
+  "0" -> "(0+1)"
+src/shop.ts:rank:INVERT_NEGATIVES#1 63:14 NOT COVERED
+  "-1" -> "1"
+src/shop.ts:rank:RETURN_EMPTY#1 63:14 NOT COVERED
+  "-1" -> "0"
+src/shop.ts:rank:INTEGER_DECREMENT#3 63:15 NOT COVERED
+  "1" -> "(1-1)"
+src/shop.ts:rank:INTEGER_INCREMENT#3 63:15 NOT COVERED
+  "1" -> "(1+1)"
+src/shop.ts:rank:RETURN_EMPTY#2 65:14 NOT COVERED
+  "position" -> "0"

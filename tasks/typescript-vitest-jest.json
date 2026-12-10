@@ -232,7 +232,7 @@
     },
     {
       "n": 10,
-      "done": false,
+      "done": true,
       "title": "Test vitest projects end to end",
       "language": "TypeScript",
       "testable": true,

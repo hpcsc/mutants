@@ -26,3 +26,4 @@ dist/
 
 e2e/node_modules/
 e2e/.venvs/
+e2e/.npm-installs/

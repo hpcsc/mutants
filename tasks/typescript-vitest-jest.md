@@ -562,10 +562,10 @@ known answers, and store each mutant of a fixed TypeScript project. A type check
 the rule that each mutant must be type-correct.
 
 **Acceptance Criteria:**
-- [ ] `e2e/testUtils.ts` makes a git repository with a TypeScript project that uses vitest. Its `node_modules`
+- [x] `e2e/testUtils.ts` makes a git repository with a TypeScript project that uses vitest. Its `node_modules`
       comes from one install of pinned packages, which `globalSetup.ts` makes outside Docker and `e2e/Dockerfile`
       makes in the image; the folder of that install is in `.gitignore`
-- [ ] `e2e/tests/typescript.test.ts` checks, against vitest fixtures: a swap of two property values that lives
+- [x] `e2e/tests/typescript.test.ts` checks, against vitest fixtures: a swap of two property values that lives
       with equal values and dies with different values; a branch that no test enters; a loop of one item and
       of two items; a proposal that does not parse (NOT VIABLE, and `rerun` exits 1); an endless loop that
       times out with no process alive after the run; an untracked file with `git status --porcelain
@@ -573,9 +573,9 @@ the rule that each mutant must be type-correct.
       subfolder whose `node_modules` is in a folder above it; a `.js` and a `.tsx` file; no mutant in a console
       call or a type annotation; `rerun` with the verdict of the run, exiting 10 when the mutant lives; and a
       repository with Go and TypeScript code in one run
-- [ ] `e2e/tests/snapshot.test.ts` stores each mutant that the operators make in a fixed TypeScript project
+- [x] `e2e/tests/snapshot.test.ts` stores each mutant that the operators make in a fixed TypeScript project
       with no tests, with a `.ts` and a `.js` file, in `e2e/tests/__snapshots__/typescript-mutants.txt`
-- [ ] Each mutant of the `.ts` file of that project, applied alone, passes `tsc --noEmit --strict`
+- [x] Each mutant of the `.ts` file of that project, applied alone, passes `tsc --noEmit --strict`
 
 **Affected Files/Modules:**
 - `e2e/testUtils.ts` — the TypeScript repository helper

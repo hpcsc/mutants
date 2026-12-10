@@ -136,6 +136,31 @@ export function elixirRepository(files: Record<string, string> = {}, dir = scrat
 
 export const mixProject = 'defmodule Shop.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :shop, version: "0.1.0", deps: []]\nend\n'
 
+export const vitestManifest = '{"private": true, "type": "module", "devDependencies": {"vitest": "5.1.2", "@vitest/coverage-v8": "5.1.2"}}\n'
+
+// typescriptRepository makes a git repository with a vitest project in its root, whose node_modules links to the one
+// install of the fixtures.
+export function typescriptRepository(files: Record<string, string> = {}, dir = scratchDir()): string {
+  mkdirSync(dir, { recursive: true })
+  git(dir, 'init', '--quiet', '--initial-branch=main')
+  git(dir, 'config', 'user.email', 'e2e@example.com')
+  git(dir, 'config', 'user.name', 'e2e')
+  git(dir, 'config', 'commit.gpgsign', 'false')
+  writeFiles(dir, { 'package.json': vitestManifest, '.gitignore': 'node_modules\n', ...files })
+  git(dir, 'add', '--all')
+  git(dir, 'commit', '--quiet', '--message', 'start')
+  symlinkSync(vitestModules(), join(dir, 'node_modules'))
+  return dir
+}
+
+export function vitestModules(): string {
+  const modules = process.env.E2E_VITEST_MODULES
+  if (!modules) {
+    throw new Error('E2E_VITEST_MODULES environment variable is required. globalSetup.ts sets it.')
+  }
+  return modules
+}
+
 export function pythonVenv(coverage = true): string {
   const name = coverage ? 'E2E_PYTHON_VENV' : 'E2E_PYTHON_VENV_WITHOUT_COVERAGE'
   const venv = process.env[name]
